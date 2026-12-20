@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed the macOS build: `lipo -verify_arch` now gets the helper path before the architecture list.
+- Added a **Cat name** setting. The cat accepts any name up to 32 characters, emoji included.
+
 ## 1.4.1
 
 - Fixed macOS packaging by combining the Intel and Apple silicon Node runtimes in a universal executable. The build verifies the signed bundle before packaging.
