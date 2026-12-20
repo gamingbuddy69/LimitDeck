@@ -1,9 +1,13 @@
 import { codexUsage, claudeUsage, openCodeUsage } from './discovery.mjs'
+import { deepseekUsage } from './providers/deepseek.mjs'
+import { geminiUsage } from './providers/gemini.mjs'
+import { copilotUsage } from './providers/copilot.mjs'
+import { cursorUsage } from './providers/cursor.mjs'
+import { claudeSetup, store } from './claude-setup.mjs'
 export { codexWindows, claudeWindows, goWindows, codexUsage } from './discovery.mjs'
-import { claudeSetup } from './claude-setup.mjs'
 import { homedir } from 'node:os'
 import { join, basename } from 'node:path'
-import { readdir, stat } from 'node:fs/promises'
+import { readdir, stat, readFile, mkdir } from 'node:fs/promises'
 
 export function validManual(id, windows) {
   if (!['codex', 'claude', 'go'].includes(id)) return false
@@ -72,7 +76,17 @@ async function goSessions(start) {
     db.close()
   }
 }
-const collectors = { codex: codexUsage, claude: claudeUsage, go: openCodeUsage }
+const collectors = {
+  codex: codexUsage,
+  claude: claudeUsage,
+  go: openCodeUsage,
+  gemini: () => geminiUsage(),
+  copilot: () => copilotUsage(),
+  cursor: () => cursorUsage(),
+  deepseek: () => deepseekUsage(),
+}
+// Only these tools keep local session files that LimitDeck can count.
+const sessionReaders = { codex: true, claude: true, go: true }
 let cache = {},
   pending,
   checked = 0
@@ -82,7 +96,7 @@ async function poll(dir) {
     Object.entries(collectors).map(async ([id, read]) => {
       const [item, sessions, setup] = await Promise.all([
         read(dir).catch(() => ({ error: 'Unable to check this provider.' })),
-        (id === 'go' ? goSessions(start) : sessionsFromFiles(id, start)).catch(() => null),
+        sessionReaders[id] ? (id === 'go' ? goSessions(start) : sessionsFromFiles(id, start)).catch(() => null) : null,
         id === 'claude' ? claudeSetup().catch(() => 'unavailable') : null,
       ])
       return [id, { ...item, sessions, ...(setup ? { setup } : {}) }]
@@ -99,4 +113,19 @@ export async function collect(dir, rescan = false) {
     })
   await pending
   return structuredClone(cache)
+}
+
+// Connect what can be connected without a click, once per tool. Removing it later is respected.
+export async function autoConnect(dir, data) {
+  const file = join(dir, 'auto.json')
+  let done = {}
+  try {
+    done = JSON.parse(await readFile(file, 'utf8'))
+  } catch {}
+  const claude = data.claude
+  if (done.claude || claude?.setup !== 'available' || !claude.plan) return false
+  const setup = await claudeSetup('install').catch(() => null)
+  await mkdir(dir, { recursive: true })
+  await store(file, { ...done, claude: true })
+  return setup === 'enabled'
 }

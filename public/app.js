@@ -30,7 +30,44 @@ const providers = {
     link: 'https://opencode.ai/console',
     help: 'Run <code>/connect</code> in OpenCode and sign in to OpenCode. Compatible versions report Go limits and Console budgets. If your version lacks usage support, update it or set OPENCODE_GO_API_KEY on the host and restart LimitDeck.',
   },
+  // These connect on their own when the tool is signed in on this computer, and stay hidden when it is not.
+  gemini: {
+    name: 'Gemini',
+    icon: 'sparkle',
+    label: 'Gemini CLI',
+    link: 'https://aistudio.google.com/usage',
+    help: 'Run <code>gemini</code> once and choose <strong>Login with Google</strong>. LimitDeck reads the daily Pro and Flash quotas. API-key and Vertex sign-ins have no quota to show.',
+    extra: true,
+  },
+  copilot: {
+    name: 'Copilot',
+    icon: 'bot',
+    label: 'GitHub Copilot',
+    link: 'https://github.com/settings/copilot/features',
+    help: 'Install the GitHub CLI and run <code>gh auth login</code>. LimitDeck reads your monthly premium requests with that sign-in.',
+    extra: true,
+  },
+  cursor: {
+    name: 'Cursor',
+    icon: 'mouse-pointer-2',
+    label: 'Cursor',
+    link: 'https://cursor.com/dashboard?tab=usage',
+    help: 'Open Cursor on this computer and sign in. LimitDeck reads the monthly plan usage with that sign-in.',
+    extra: true,
+  },
+  deepseek: {
+    name: 'DeepSeek',
+    icon: 'fish',
+    label: 'DeepSeek API',
+    link: 'https://platform.deepseek.com/usage',
+    help: 'Paste an API key from the DeepSeek platform, or set DEEPSEEK_API_KEY on the host and restart LimitDeck. LimitDeck shows your account balance.',
+    extra: true,
+  },
 }
+// A tool that was not found stays out of the way until it is installed or signed in.
+const offered = (id, items = data()) =>
+  !providers[id].extra || (items[id] && items[id].reason !== 'missing') || id === 'deepseek'
+const core = (id) => !providers[id].extra
 const ids = Object.keys(providers)
 const labels = ['5h limit', 'Weekly', 'Monthly']
 const tabs = ['Overview', 'Sessions', 'Connections']
@@ -86,7 +123,7 @@ function examples() {
     ],
   ]
   return Object.fromEntries(
-    ids.map((id, i) => [
+    ids.filter(core).map((id, i) => [
       id,
       {
         windows: rows[i].map(([left, min]) => ({ left, reset: now + min * 60000 })),
@@ -137,7 +174,7 @@ function toast(s) {
 function activeIds() {
   return ids.filter((id) => {
     const item = data()[id]
-    return item?.connected || item?.windows?.length || item?.budget || item?.links?.length
+    return item?.connected || item?.windows?.length || item?.budget || item?.balance || item?.links?.length
   })
 }
 function nameOf(id, items = data()) {
@@ -167,18 +204,18 @@ function overview(id) {
   return `<section class="provider">
     <div class="spread plan">
       <button title="${title} details" data-detail="${id}">${brand(id)}</button>
-      <button class="sessionBtn" data-session="${id}">${count == null ? 'Sessions' : count + ' session' + (count === 1 ? '' : 's')}</button>
+      ${core(id) ? `<button class="sessionBtn" data-session="${id}">${count == null ? 'Sessions' : count + ' session' + (count === 1 ? '' : 's')}</button>` : ''}
     </div>
     ${info ? `<small>${info}</small>` : ''}
     ${
       rows.length
         ? rows
-            .map(({ win, label }, j) => {
+            .map(({ win, label, text }, j) => {
               const n = level(win),
                 reset = win?.reset
               return `<button class="meter ${n != null && n <= 15 ? 'low' : ''}" data-detail="${id}" title="${reset ? 'Resets ' + date(reset) : 'Open details'}">
-        <span class="name">${label}<span class="suffix">${j && label !== 'Budget' ? ' limit' : ''}</span>:</span>${track(n)}
-        <span class="pct">${n == null ? '—' : n + '% left'}</span>
+        <span class="name">${label}<span class="suffix">${j && !['Budget', 'Balance'].includes(label) ? ' limit' : ''}</span>:</span>${text ? '<span class="track"></span>' : track(n)}
+        <span class="pct">${reading(n, text)}</span>
         <span class="times">${reset ? (reset <= Date.now() ? '(update due)' : `(<span class="prefix">resets${prefs.clock ? '' : ' in'} </span>${remaining(reset)})`) : ''}</span>
       </button>`
             })
@@ -195,25 +232,29 @@ function sessions() {
     .flatMap((id) => (data()[id]?.sessions || []).map((at) => ({ id, at })))
     .sort((a, b) => b.at - a.at)
   return `<div class="spread subhead"><h2>Today’s sessions</h2><small>${list.length + counts.reduce((sum, id) => sum + manualCount(data()[id]), 0)} recorded</small></div>
-    <div class="filters">${['all', ...ids].map((id) => `<button class="choice ${id === filter ? 'active' : ''}" data-filter="${id}">${providers[id]?.name || 'All'}</button>`).join('')}</div>
+    <div class="filters">${['all', ...ids.filter(core)].map((id) => `<button class="choice ${id === filter ? 'active' : ''}" data-filter="${id}">${providers[id]?.name || 'All'}</button>`).join('')}</div>
     <div class="scroll">${counts.map((id) => `<div class="entry">${brand(id, false)}<small>${manualCount(data()[id])} · Manual</small></div>`).join('')}${list.map(({ id, at }) => `<div class="entry">${brand(id, false)}<time>${time(at)}</time></div>`).join('') || (counts.length ? '' : '<p class="empty">No sessions recorded today.</p>')}</div>
     <p class="note">${demo ? 'These sample sessions illustrate a day of activity.' : 'Session start times on the host computer, from Codex, Claude Code and OpenCode. Manual counts have no start times.'}</p>`
 }
 function meters(item) {
-  const rows = (item.windows || []).map((win, i) => ({ win, label: labels[i] }))
+  const rows = (item.windows || []).map((win, i) => ({ win, label: item.labels?.[i] ?? labels[i] }))
   if (item.budget) rows.push({ win: item.budget, label: 'Budget' })
+  const b = item.balance
+  if (b && Number.isFinite(b.amount))
+    rows.push({ win: null, label: 'Balance', text: b.amount.toFixed(2) + ' ' + String(b.currency).slice(0, 3) })
   return rows
 }
+const reading = (n, text) => text ?? (n == null ? '—' : n + '% left')
 function missing(id, item) {
   if (id === 'claude' && item.setup === 'available') return 'Enable usage in Connections'
   if (id === 'claude' && item.setup === 'enabled') return 'Waiting for Claude Code activity'
-  if (item.reason) return reasonText(item)
+  if (item.reason) return reasonText(item, id)
   if (item.links?.length) return item.links.map((p) => p.name).join(' · ') + ' · No quota reported'
   return 'No quota reported'
 }
 function status(item) {
   if (!item) return 'Not detected'
-  if (item.windows?.length || item.budget)
+  if (item.windows?.length || item.budget || item.balance)
     return (item.error ? 'Cached' : item.source) + ' · ' + age(item.updated)
   if (item.connected) return 'Detected · No quota yet'
   if (item.reason) return reasonText(item)
@@ -221,7 +262,11 @@ function status(item) {
   if (item.error) return 'Check connection'
   return 'Not detected'
 }
-function reasonText(item) {
+function reasonText(item, id) {
+  if (id === 'deepseek' && item?.reason === 'missing') return 'Add an API key to connect'
+  if (id === 'deepseek' && item?.reason === 'signed-out') return 'API key not accepted'
+  if (id && providers[id].extra && item?.reason === 'missing') return 'Not found on this computer'
+  if (item?.reason === 'expired') return 'Run gemini once to renew the sign-in'
   return (
     {
       missing: 'Command-line tool not found',
@@ -234,7 +279,8 @@ function reasonText(item) {
 }
 function connectionRow(id) {
   const item = data()[id] || {}
-  const message = bridge ? 'Sign in to sync usage' : item.connected ? missing(id, item) : reasonText(item)
+  const message =
+    bridge && core(id) ? 'Sign in to sync usage' : item.connected ? missing(id, item) : reasonText(item, id)
   return `<button class="connectRow" data-detail="${id}"><span>${brand(id)}<small>${message}</small></span><strong>${remote ? 'Details' : 'Connect'} ${icon('arrow-right')}</strong></button>`
 }
 function linked(items) {
@@ -249,18 +295,18 @@ function connections() {
       .map((id) => {
         const item = personal[id]
         return `<section class="connection">
-        <div class="spread">${brand(id, true, personal)}<button class="basic" data-detail="${id}">${preview ? 'Setup' : item?.windows?.length || item?.budget ? 'Manage' : remote ? 'Details' : id === 'claude' && item?.connected && item.setup === 'available' ? 'Enable usage' : item?.connected ? 'Details' : 'Connect'}</button></div>
-        <p>${preview ? ['Codex CLI', 'Claude Code status line', 'OpenCode CLI · Go or Console'][ids.indexOf(id)] : status(item)}</p></section>`
+        <div class="spread">${brand(id, true, personal)}<button class="basic" data-detail="${id}">${preview ? 'Setup' : item?.windows?.length || item?.budget || item?.balance ? 'Manage' : remote ? 'Details' : id === 'claude' && item?.connected && item.setup === 'available' ? 'Enable usage' : item?.connected ? 'Details' : 'Connect'}</button></div>
+        <p>${preview ? providers[id].label : item?.reason ? reasonText(item, id) : status(item)}</p></section>`
       })
       .join('')}
     ${linked(personal)}
-    <div class="spread note">${preview ? '<a class="basic" href="LimitDeck.zip" download>Download ZIP</a>' : `<button class="basic" data-action="scan" ${busy ? 'disabled' : ''}>${busy ? 'Checking…' : 'Check again'}</button>`}<button class="basic" data-action="toggle">${demo ? 'Use my data' : 'View demo'}</button></div>`
+    <div class="spread note">${preview ? '<a class="basic" href="LimitDeck.zip" download>Download ZIP</a>' : `<button class="basic primary" data-action="connect-all" ${busy ? 'disabled' : ''} title="Find every AI tool on this computer and connect it">${busy ? 'Connecting…' : 'Connect all'}</button>`}<button class="basic" data-action="toggle">${demo ? 'Use my data' : 'View demo'}</button></div>`
 }
 function emptyState() {
   return `<div class="discover"><h2>${preview ? 'Preview mode' : 'No providers detected'}</h2>
-  <p>${preview ? 'Run LimitDeck on your computer to find your plans.' : remote ? 'Sign in to a provider on the host computer.' : bridge ? 'Choose Connections to sign in to your providers.' : 'Sign in with Codex, Claude Code or OpenCode.'}</p>
+  <p>${preview ? 'Run LimitDeck on your computer to find your plans.' : remote ? 'Sign in to a provider on the host computer.' : bridge ? 'Choose Connections to sign in to your providers.' : 'Sign in to an AI tool on this computer, such as Claude Code, Codex, OpenCode, Gemini CLI, GitHub Copilot or Cursor, then choose Connect all.'}</p>
   ${phone || pairing ? '<button class="basic" data-action="devices">iPhone widget</button> ' : ''}<button class="basic" data-action="mode">Connections ${icon('arrow-right')}</button>
-  ${preview ? '<button class="basic" data-action="toggle">View demo</button>' : '<button class="basic" data-action="scan">Check again</button>'}</div>`
+  ${preview ? '<button class="basic" data-action="toggle">View demo</button>' : '<button class="basic primary" data-action="connect-all">Connect all</button>'}</div>`
 }
 function overviewPage() {
   const active = activeIds()
@@ -268,7 +314,7 @@ function overviewPage() {
   return (
     active.map(overview).join('') +
     ids
-      .filter((id) => !active.includes(id))
+      .filter((id) => !active.includes(id) && offered(id))
       .map(connectionRow)
       .join('') +
     linked(data()) +
@@ -486,11 +532,11 @@ function planBlock(id, primary = false) {
   const rows = meters(item)
   const usage = rows.length
     ? rows
-        .map(({ win: w, label }) => {
+        .map(({ win: w, label, text }) => {
           const n = level(w)
           return `<span class="petMeter ${n != null && n <= 15 ? 'low' : ''}">
-      <span class="name">${label === '5h limit' ? '5h' : label}:</span>${track(n)}
-      <span class="pct">${n == null ? '—' : n + '% left'}</span>
+      <span class="name">${label === '5h limit' ? '5h' : label}:</span>${text ? '<span class="track"></span>' : track(n)}
+      <span class="pct">${reading(n, text)}</span>
       <span class="times">${w?.reset ? '(' + remaining(w.reset) + ')' : ''}</span>
     </span>`
         })
@@ -546,7 +592,7 @@ function petBox() {
     <div id="others" ${expanded ? '' : 'inert'}><div>
       ${others.map((id) => planBlock(id)).join('')}
       ${ids
-        .filter((id) => !activeIds().includes(id))
+        .filter((id) => !activeIds().includes(id) && offered(id))
         .map(connectionRow)
         .join('')}
       ${activeIds()
@@ -775,6 +821,20 @@ function claudeAction(item) {
     return '<button class="basic" data-action="remove">Remove status line</button>'
   return '<p>Check Claude settings on the host.</p>'
 }
+// One click for everything that can be connected from here; the rest is found on the next scan.
+async function connectAll(btn) {
+  btn.disabled = true
+  setDemo(false)
+  if (personal.claude?.setup === 'available' && personal.claude.plan)
+    await fetch('/claude-status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ operation: 'install' }),
+    }).catch(() => null)
+  await refresh(false, true)
+  const found = ids.filter((id) => activeIds().includes(id)).map((id) => providers[id].name)
+  toast(found.length ? 'Connected: ' + found.join(', ') : 'No signed-in AI tools found')
+}
 async function changeClaude(operation, btn) {
   btn.disabled = true
   try {
@@ -870,18 +930,18 @@ function detail(id) {
     item = personal[id]
   dialog(
     item?.plan ? nameOf(id, personal) : bridge ? p.name : p.label,
-    `${pageActions(id, item)}
-    ${!remote && !preview ? `<details class="cliSetup" ${id === 'claude' && item?.connected && !item?.windows ? 'open' : ''}><summary>Command-line setup</summary><p>${p.help}</p>${id === 'claude' ? claudeAction(item) : ''}</details>` : `<p>${p.help}</p>`}
+    `${core(id) ? pageActions(id, item) : id === 'deepseek' && !remote && !preview ? keyForm(item) : ''}
+    ${!remote && !preview ? `<details class="cliSetup" ${id === 'claude' && item?.connected && !item?.windows ? 'open' : ''}><summary>${core(id) ? 'Command-line setup' : 'How to connect'}</summary><p>${p.help}</p>${id === 'claude' ? claudeAction(item) : ''}</details>` : `<p>${p.help}</p>`}
     ${id === 'go' ? linked(personal) : ''}
     ${item?.budget ? '<p>Budget shows the lowest remaining percentage across all-service monthly Console spend limits. It can be shared by a workspace.</p>' : ''}
     <div class="row"><a href="${p.link}" class="basic" target="_blank" rel="noreferrer">Provider dashboard ${icon('arrow-up-right')}</a></div>
-    <div class="spread"><span>${status(item)}</span>${!remote ? `<button class="basic" data-edit="${id}">Enter manually</button>` : ''}</div>
+    <div class="spread"><span>${item?.reason ? reasonText(item, id) : status(item)}</span>${!remote && core(id) ? `<button class="basic" data-edit="${id}">Enter manually</button>` : ''}</div>
     ${item?.error ? `<p>${item.error}</p>` : ''}
     ${
       meters(item || {})
         .map(
-          ({ win: w, label }) =>
-            `<div class="spread"><span>${label} · ${level(w) == null ? '—' : level(w) + '% left'}</span><small>${w?.reset ? date(w.reset) : 'No reset time'}</small></div>`,
+          ({ win: w, label, text }) =>
+            `<div class="spread"><span>${label} · ${reading(level(w), text)}</span><small>${w?.reset ? date(w.reset) : 'No reset time'}</small></div>`,
         )
         .join('') || ''
     }
@@ -889,6 +949,21 @@ function detail(id) {
     ${demo ? '<p>The overview currently shows sample data.</p>' : ''}
     ${preview ? '<button class="basic primary" data-action="devices">Set up automatic updates</button>' : ''}`,
   )
+}
+function keyForm(item) {
+  return `<form id="apiKey"><label class="spread">API key<input name="key" type="password" autocomplete="off" spellcheck="false" placeholder="${item?.connected ? 'Saved · paste to replace' : 'sk-…'}"></label>
+    <p id="keyMessage" role="alert"></p><div class="row"><button class="basic primary">Save key</button>${item?.connected || item?.reason === 'signed-out' ? '<button class="basic" type="button" data-action="forget-key">Remove key</button>' : ''}</div></form>`
+}
+async function saveKey(key) {
+  const r = await fetch('/keys', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ provider: 'deepseek', key }),
+  }).catch(() => null)
+  if (!r?.ok) return (query('#keyMessage').textContent = 'The key could not be saved. Check it and try again.')
+  setDemo(false)
+  await refresh(false, true)
+  detail('deepseek')
 }
 const localTime = (t) =>
   t ? new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''
@@ -912,6 +987,12 @@ function edit(id) {
 }
 modal.onsubmit = async (e) => {
   e.preventDefault()
+  if (e.target.id === 'apiKey') {
+    const key = new FormData(e.target).get('key').trim()
+    if (key) saveKey(key)
+    else query('#keyMessage').textContent = 'Paste a key first.'
+    return
+  }
   const f = new FormData(e.target)
   const windows = f
     .getAll('left')
@@ -1094,6 +1175,12 @@ document.addEventListener('click', (e) => {
     case 'scan':
       setDemo(false)
       refresh(true)
+      break
+    case 'connect-all':
+      connectAll(btn)
+      break
+    case 'forget-key':
+      saveKey(null)
       break
     case 'refresh':
       refresh(true)

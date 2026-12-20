@@ -52,6 +52,7 @@ def build():
         for module in ROOT.glob("*.mjs"):
             if not module.name.startswith("tests"):
                 shutil.copyfile(module, app / module.name)
+        shutil.copytree(ROOT / "providers", app / "providers", ignore=shutil.ignore_patterns("*.test.mjs"))
         shutil.copyfile(ROOT / "LICENSE", app / "LICENSE")
         package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
         package = {k: package[k] for k in ["name", "main", "version", "license"]}
