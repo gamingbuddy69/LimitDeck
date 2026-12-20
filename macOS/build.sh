@@ -50,7 +50,7 @@ fetch_node x64 c31d8e8e0312aa534472f9bbc08745cc00df11ec32038a29a52c34a486478741
 # slices into a universal binary so macOS selects the right one at launch.
 xcrun lipo -create "$TMP/arm64/bin/node" "$TMP/x64/bin/node" -output "$HELPERS/node"
 chmod 755 "$HELPERS/node"
-xcrun lipo -verify_arch arm64 x86_64 "$HELPERS/node"
+xcrun lipo "$HELPERS/node" -verify_arch arm64 x86_64
 if ! codesign --verify --all-architectures "$HELPERS/node"; then
   codesign --force --sign - "$HELPERS/node"
 fi

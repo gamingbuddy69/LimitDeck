@@ -49,6 +49,8 @@ if (bridge) document.documentElement.classList.add('desktop')
 const floating = location.search.includes('floating')
 if (floating) document.documentElement.classList.add('floating')
 const prefs = read('prefs', { interval: 5, clock: false })
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+const cleanCatName = (s) => [...String(s ?? '').replace(/\s+/g, ' ').trim()].slice(0, 32).join('').trim()
 let compact = floating || !location.search.includes('overview'),
   tab = 0,
   filter = 'all',
@@ -494,9 +496,16 @@ function planBlock(id, primary = false) {
       ${usage}
     </button>`
 }
+// Applied as DOM attributes, so the name needs no HTML escaping here.
+function nameCat(perch) {
+  const name = cleanCatName(prefs.catName)
+  perch.setAttribute('aria-label', `Pet ${name || 'the cat'} and toggle other plans`)
+  if (name) perch.title = name
+  else perch.removeAttribute('title')
+}
 function catStage() {
   return `<div class="catStage">
-      <button class="perch" data-action="cat" aria-label="Pet the cat and toggle other plans" aria-controls="others" aria-expanded="${expanded}">${companion}</button>
+      <button class="perch" data-action="cat" aria-controls="others" aria-expanded="${expanded}">${companion}</button>
       ${yarn}
     </div>`
 }
@@ -611,6 +620,7 @@ function render() {
       box.outerHTML = petBox()
       query('.perch').setAttribute('aria-expanded', String(expanded))
     } else panel.innerHTML = catStage() + petBox()
+    nameCat(query('.perch'))
   } else {
     panel.innerHTML = `<header>
       <h1><span aria-hidden="true">&gt;_</span> Session status</h1>
@@ -636,6 +646,7 @@ function settings() {
     <label class="spread">Show first in pet view<select id="featured"><option value="">Automatic</option>${activeIds()
       .map((id) => `<option value="${id}" ${preferred === id ? 'selected' : ''}>${nameOf(id)}</option>`)
       .join('')}</select></label>
+    <label class="spread">Cat name<input id="catName" type="text" maxlength="64" placeholder="Name your cat" value="${escapeHtml(cleanCatName(prefs.catName))}"></label>
     <label class="spread">Check for updates<select id="interval">${[1, 5, 15, 0].map((n) => `<option value="${n}" ${prefs.interval === n ? 'selected' : ''}>${n ? 'Every ' + n + ' min' : 'Manually'}</option>`).join('')}</select></label>
     <label class="spread"><span>Show reset times<small>Use local dates and times instead of countdowns.</small></span><input id="clock" type="checkbox" ${prefs.clock ? 'checked' : ''}></label>
     <label class="spread"><span>Demo data<small>Keep sample readings separate from your plans.</small></span><input id="demo" type="checkbox" ${demo ? 'checked' : ''}></label>
@@ -1130,6 +1141,7 @@ document.addEventListener('click', (e) => {
     case 'apply':
       preferred = query('#featured').value
       save('featuredPlan', preferred)
+      prefs.catName = cleanCatName(query('#catName').value)
       prefs.clock = query('#clock').checked
       prefs.interval = Number(query('#interval').value)
       save('prefs', prefs)
