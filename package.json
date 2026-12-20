@@ -1,0 +1,24 @@
+{
+  "name": "limitdeck",
+  "version": "1.4.0",
+  "private": true,
+  "description": "A monochrome desktop cat for Codex, Claude and OpenCode usage",
+  "license": "MIT",
+  "repository": "github:gamingbuddy69/LimitDeck",
+  "main": "windows/main.cjs",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "build:phone": "node scripts/build-phone.mjs",
+    "start": "npm run build:phone && node --env-file-if-exists=.env server.mjs",
+    "test": "npm run build:phone && node --test tests.mjs tests-pairing.mjs && node --check windows/main.cjs && node --check windows/preload.cjs && node --check public/app.js",
+    "build:windows": "npm run build:phone && python3 scripts/build-windows.py",
+    "build:mac": "npm run build:phone && bash macOS/build.sh"
+  },
+  "devDependencies": {
+    "@noble/ciphers": "2.5.0",
+    "esbuild": "0.28.2",
+    "qrcode": "1.5.4"
+  }
+}

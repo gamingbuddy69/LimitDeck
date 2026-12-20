@@ -1,0 +1,1236 @@
+let usageReaderReady
+function loadUsageReader() {
+  return (usageReaderReady ??= new Promise((resolve, reject) => {
+    const script = document.createElement('script')
+    script.src = '/usage-page.js'
+    script.onload = resolve
+    script.onerror = reject
+    document.head.append(script)
+  }))
+}
+const providers = {
+  codex: {
+    name: 'ChatGPT',
+    icon: 'openai',
+    label: 'ChatGPT via Codex',
+    link: 'https://chatgpt.com/codex/settings/usage',
+    help: 'Run <code>codex login</code> on this computer and sign in with ChatGPT. LimitDeck reads the active Codex plan and its limits. Regular ChatGPT message limits are separate.',
+  },
+  claude: {
+    name: 'Claude',
+    icon: 'claude',
+    label: 'Claude Code',
+    link: 'https://claude.ai/settings/usage',
+    help: 'Sign in with <code>claude auth login</code>. The CLI supplies the plan name. Enabling usage adds a status line to Claude Code settings on the host. Restart Claude Code and send a message to get the first reading.',
+  },
+  go: {
+    name: 'OpenCode',
+    icon: 'opencode',
+    label: 'OpenCode',
+    link: 'https://opencode.ai/console',
+    help: 'Run <code>/connect</code> in OpenCode and sign in to OpenCode. Compatible versions report Go limits and Console budgets. If your version lacks usage support, update it or set OPENCODE_GO_API_KEY on the host and restart LimitDeck.',
+  },
+}
+const ids = Object.keys(providers)
+const labels = ['5h limit', 'Weekly', 'Monthly']
+const tabs = ['Overview', 'Sessions', 'Connections']
+const query = (s) => document.querySelector(s)
+const panel = query('main'),
+  modal = query('dialog')
+const icon = (id) => `<svg aria-hidden="true"><use href="icons.svg#${id}"/></svg>`
+const command = (name, key, label, hint = label) =>
+  `<button class="command" data-action="${name}" title="${hint}"><kbd>${key}</kbd> ${label}</button>`
+const read = (k, d) => JSON.parse(localStorage.getItem(k) ?? 'null') ?? d
+const save = (k, v) => localStorage.setItem(k, JSON.stringify(v))
+const bridge = window.webkit?.messageHandlers?.deck
+let phone = null,
+  pairing = null
+if (bridge) document.documentElement.classList.add('desktop')
+const floating = location.search.includes('floating')
+if (floating) document.documentElement.classList.add('floating')
+const prefs = read('prefs', { interval: 5, clock: false })
+let compact = floating || !location.search.includes('overview'),
+  tab = 0,
+  filter = 'all',
+  busy = false,
+  timer,
+  toastTimer
+let personal = {},
+  preview = false,
+  demo = false,
+  remote = false,
+  updated = Date.now(),
+  sample
+if (location.hash.startsWith('#pair=')) {
+  localStorage.setItem('pair', location.hash.slice(6))
+  history.replaceState(null, '', location.pathname + location.search)
+}
+function examples() {
+  const now = Date.now()
+  const start = new Date().setHours(0, 0, 0, 0)
+  const rows = [
+    [
+      [28, 134],
+      [89, 5100],
+    ],
+    [
+      [62, 222],
+      [45, 2730],
+    ],
+    [
+      [84, 71],
+      [73, 8240],
+      [56, 17640],
+    ],
+  ]
+  return Object.fromEntries(
+    ids.map((id, i) => [
+      id,
+      {
+        windows: rows[i].map(([left, min]) => ({ left, reset: now + min * 60000 })),
+        sessions: [
+          [0.96, 0.82, 0.65, 0.48, 0.27, 0.17],
+          [0.92, 0.74, 0.41, 0.12],
+          [0.86, 0.35],
+        ][i].map((f) => start + (now - start) * f),
+        plan: ['Business', 'Max 5×', 'Go'][i],
+        connected: true,
+        source: 'Sample',
+        updated: now,
+      },
+    ]),
+  )
+}
+const data = () => (demo ? sample : personal)
+const time = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+const date = (ms) =>
+  new Date(ms).toLocaleString([], {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+function remaining(ms) {
+  if (!ms) return '—'
+  const m = Math.ceil((ms - Date.now()) / 60000)
+  if (m <= 0) return 'Due'
+  if (prefs.clock)
+    return m > 1440 ? new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' }) : time(ms)
+  if (m >= 1440) return Math.floor(m / 1440) + 'd ' + Math.floor((m % 1440) / 60) + 'h'
+  return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm'
+}
+function age(ms) {
+  const m = Math.floor((Date.now() - ms) / 60000)
+  if (m < 1) return 'just now'
+  return m < 60 ? m + 'm ago' : m < 1440 ? Math.floor(m / 60) + 'h ago' : Math.floor(m / 1440) + 'd ago'
+}
+function toast(s) {
+  clearTimeout(toastTimer)
+  const el = query('#toast')
+  el.textContent = s
+  el.classList.add('visible')
+  toastTimer = setTimeout(() => el.classList.remove('visible'), 3200)
+}
+function activeIds() {
+  return ids.filter((id) => {
+    const item = data()[id]
+    return item?.connected || item?.windows?.length || item?.budget || item?.links?.length
+  })
+}
+function nameOf(id, items = data()) {
+  return [providers[id].name, items[id]?.plan].filter(Boolean).join(' ')
+}
+function brand(id, badge = true, items = data()) {
+  const plan = items[id]?.plan
+  const p = providers[id]
+  return `<span class="brand">${icon(p.icon)}${p.name}${badge && plan ? `<span class="badge">${plan}</span>` : ''}</span>`
+}
+function level(win) {
+  return win && !(win.reset && win.reset <= Date.now()) ? win.left : null
+}
+function track(n) {
+  return `<span class="track" aria-hidden="true">[<span class="bar"><span class="fill" style="width:${n ?? 0}%"></span></span>]</span>`
+}
+const manualCount = (item) =>
+  item?.count != null && new Date(item.updated).toDateString() === new Date().toDateString()
+    ? item.count
+    : null
+function overview(id) {
+  const item = data()[id] || {},
+    count = manualCount(item) ?? item.sessions?.length
+  const title = providers[id].label
+  const info = demo ? '' : status(item)
+  const rows = meters(item)
+  return `<section class="provider">
+    <div class="spread plan">
+      <button title="${title} details" data-detail="${id}">${brand(id)}</button>
+      <button class="sessionBtn" data-session="${id}">${count == null ? 'Sessions' : count + ' session' + (count === 1 ? '' : 's')}</button>
+    </div>
+    ${info ? `<small>${info}</small>` : ''}
+    ${
+      rows.length
+        ? rows
+            .map(({ win, label }, j) => {
+              const n = level(win),
+                reset = win?.reset
+              return `<button class="meter ${n != null && n <= 15 ? 'low' : ''}" data-detail="${id}" title="${reset ? 'Resets ' + date(reset) : 'Open details'}">
+        <span class="name">${label}<span class="suffix">${j && label !== 'Budget' ? ' limit' : ''}</span>:</span>${track(n)}
+        <span class="pct">${n == null ? '—' : n + '% left'}</span>
+        <span class="times">${reset ? (reset <= Date.now() ? '(update due)' : `(<span class="prefix">resets${prefs.clock ? '' : ' in'} </span>${remaining(reset)})`) : ''}</span>
+      </button>`
+            })
+            .join('')
+        : `<button class="basic" style="margin-top:12px" data-detail="${id}">${missing(id, item)} ${icon('arrow-right')}</button>`
+    }
+  </section>`
+}
+function sessions() {
+  const visible = ids.filter((id) => filter === 'all' || filter === id)
+  const counts = visible.filter((id) => manualCount(data()[id]) != null)
+  const list = visible
+    .filter((id) => !counts.includes(id))
+    .flatMap((id) => (data()[id]?.sessions || []).map((at) => ({ id, at })))
+    .sort((a, b) => b.at - a.at)
+  return `<div class="spread subhead"><h2>Today’s sessions</h2><small>${list.length + counts.reduce((sum, id) => sum + manualCount(data()[id]), 0)} recorded</small></div>
+    <div class="filters">${['all', ...ids].map((id) => `<button class="choice ${id === filter ? 'active' : ''}" data-filter="${id}">${providers[id]?.name || 'All'}</button>`).join('')}</div>
+    <div class="scroll">${counts.map((id) => `<div class="entry">${brand(id, false)}<small>${manualCount(data()[id])} · Manual</small></div>`).join('')}${list.map(({ id, at }) => `<div class="entry">${brand(id, false)}<time>${time(at)}</time></div>`).join('') || (counts.length ? '' : '<p class="empty">No sessions recorded today.</p>')}</div>
+    <p class="note">${demo ? 'These sample sessions illustrate a day of activity.' : 'Session start times on the host computer, from Codex, Claude Code and OpenCode. Manual counts have no start times.'}</p>`
+}
+function meters(item) {
+  const rows = (item.windows || []).map((win, i) => ({ win, label: labels[i] }))
+  if (item.budget) rows.push({ win: item.budget, label: 'Budget' })
+  return rows
+}
+function missing(id, item) {
+  if (id === 'claude' && item.setup === 'available') return 'Enable usage in Connections'
+  if (id === 'claude' && item.setup === 'enabled') return 'Waiting for Claude Code activity'
+  if (item.reason) return reasonText(item)
+  if (item.links?.length) return item.links.map((p) => p.name).join(' · ') + ' · No quota reported'
+  return 'No quota reported'
+}
+function status(item) {
+  if (!item) return 'Not detected'
+  if (item.windows?.length || item.budget)
+    return (item.error ? 'Cached' : item.source) + ' · ' + age(item.updated)
+  if (item.connected) return 'Detected · No quota yet'
+  if (item.reason) return reasonText(item)
+  if (item.links?.length) return 'Provider connections only'
+  if (item.error) return 'Check connection'
+  return 'Not detected'
+}
+function reasonText(item) {
+  return (
+    {
+      missing: 'Command-line tool not found',
+      timeout: 'Check timed out',
+      unsupported: 'CLI did not return usage',
+      api: 'API access only',
+      'signed-out': 'No subscription sign-in found',
+    }[item?.reason] || 'Not connected'
+  )
+}
+function connectionRow(id) {
+  const item = data()[id] || {}
+  const message = bridge ? 'Sign in to sync usage' : item.connected ? missing(id, item) : reasonText(item)
+  return `<button class="connectRow" data-detail="${id}"><span>${brand(id)}<small>${message}</small></span><strong>${remote ? 'Details' : 'Connect'} ${icon('arrow-right')}</strong></button>`
+}
+function linked(items) {
+  const links = items.go?.links
+  if (!links?.length) return ''
+  return `<section class="linked"><small>Linked through OpenCode · no quota reported</small><p>${links.map((p) => p.name).join(' · ')}</p></section>`
+}
+function connections() {
+  return `<div class="spread subhead"><h2>Connections</h2><button class="basic" data-action="devices">${icon('smartphone')} Devices</button></div>
+    <p>${preview ? 'Demo only. Download LimitDeck to detect signed-in providers on your Mac or PC.' : remote ? 'Read-only · Sign in to providers on the host computer.' : 'Sign in to a provider on this computer. LimitDeck checks again when you return.'}</p>
+    ${ids
+      .map((id) => {
+        const item = personal[id]
+        return `<section class="connection">
+        <div class="spread">${brand(id, true, personal)}<button class="basic" data-detail="${id}">${preview ? 'Setup' : item?.windows?.length || item?.budget ? 'Manage' : remote ? 'Details' : id === 'claude' && item?.connected && item.setup === 'available' ? 'Enable usage' : item?.connected ? 'Details' : 'Connect'}</button></div>
+        <p>${preview ? ['Codex CLI', 'Claude Code status line', 'OpenCode CLI · Go or Console'][ids.indexOf(id)] : status(item)}</p></section>`
+      })
+      .join('')}
+    ${linked(personal)}
+    <div class="spread note">${preview ? '<a class="basic" href="LimitDeck.zip" download>Download ZIP</a>' : `<button class="basic" data-action="scan" ${busy ? 'disabled' : ''}>${busy ? 'Checking…' : 'Check again'}</button>`}<button class="basic" data-action="toggle">${demo ? 'Use my data' : 'View demo'}</button></div>`
+}
+function emptyState() {
+  return `<div class="discover"><h2>${preview ? 'Preview mode' : 'No providers detected'}</h2>
+  <p>${preview ? 'Run LimitDeck on your computer to find your plans.' : remote ? 'Sign in to a provider on the host computer.' : bridge ? 'Choose Connections to sign in to your providers.' : 'Sign in with Codex, Claude Code or OpenCode.'}</p>
+  ${phone || pairing ? '<button class="basic" data-action="devices">iPhone widget</button> ' : ''}<button class="basic" data-action="mode">Connections ${icon('arrow-right')}</button>
+  ${preview ? '<button class="basic" data-action="toggle">View demo</button>' : '<button class="basic" data-action="scan">Check again</button>'}</div>`
+}
+function overviewPage() {
+  const active = activeIds()
+  if (!active.length) return emptyState()
+  return (
+    active.map(overview).join('') +
+    ids
+      .filter((id) => !active.includes(id))
+      .map(connectionRow)
+      .join('') +
+    linked(data()) +
+    (demo ? '' : '<button class="basic note" data-action="mode">Manage connections</button>')
+  )
+}
+// All artwork uses the same pixel grid. The paws rest on the panel's top line at y=18.
+const companion = `<svg class="cat" aria-hidden="true" viewBox="0 0 44 21" fill="currentColor" shape-rendering="crispEdges">
+  <defs>
+    <g id="ears">
+      <path d="M3 11V4h2v1h1v1h1v1h2v4z"/>
+      <path fill="#777" d="M4 6h1v1h1v1H4z"/>
+    </g>
+    <path id="paw" d="M0 0h5v2H4v1H1V2H0z"/>
+    <path id="heart" d="M1 0h2v1h1V0h2v1h1v2H6v1H5v1H4v1H3V5H2V4H1V3H0V1h1z"/>
+    <path id="spark" d="M2 0h1v2h2v1H3v2H2V3H0V2h2z"/>
+  </defs>
+  <g class="lounging">
+    <g class="tail"><path d="M21 16h8v-1h2v-2h1V9h1V8h2v1h1v5h-1v2h-1v1h-2v1H21z"/>
+      <path fill="#777" d="M32 11h4v1h-4zM31 14h4v1h-4z"/></g>
+    <g class="haunch">
+      <path d="M13 10h11v1h2v1h1v2h1v4H12z"/>
+      <path fill="#999" d="M21 10h2v3h-2zM24 11h1v3h-1z"/>
+    </g>
+    <g class="head">
+      <use href="#ears" class="ear"/>
+      <use href="#ears" transform="translate(22 0) scale(-1 1)"/>
+      <path d="M6 7h10v1h2v2h2v2h1v5h-1v1H2v-1H1v-5h1v-2h2V8h2z"/>
+      <path fill="#999" d="M9 7h1v2H9zM12 7h1v2h-1z"/>
+      <g fill="#000" class="face">
+        <path class="closedEyes" d="M5 13h4v1H5zM13 13h4v1h-4z"/>
+        <g class="gaze"><path class="openEyes" d="M6 11h2v3H6zM14 11h2v3h-2z"/></g>
+        <path class="happyEyes" d="M5 12h1v-1h2v1h1v1H8v-1H6v1H5zM13 12h1v-1h2v1h1v1h-1v-1h-2v1h-1z"/>
+        <path d="M10 14h2v1h-2z"/>
+        <path class="smile" d="M9 15h1v1h2v-1h1v1h-1v1h-2v-1H9z"/>
+        <path fill="#888" d="M3 15h3v1H3zM16 15h3v1h-3z"/>
+      </g>
+    </g>
+    <g class="leftPaw"><use href="#paw" x="4" y="17"/><path fill="#999" d="M6 18h1v1H6z"/></g>
+    <g class="rightPaw"><use href="#paw" x="13" y="17"/><path fill="#999" d="M15 18h1v1h-1z"/></g>
+    <g class="wavePaw">
+      <path d="M17 16v-5h1V9h1V8h3v1h1v5h-1v3h-2v1h-3z"/>
+      <path fill="#666" d="M18 10h1v1h-1zM20 9h1v1h-1zM22 10h1v1h-1zM19 12h3v2h-3z"/>
+    </g>
+  </g>
+  <g class="sleep">
+    <path d="M23 4h5v1h-1v1h-1v1h-1v1h3v1h-5V8h1V7h1V6h1V5h-3z"/>
+    <path class="farZ" d="M31 0h4v1h-1v1h-1v1h2v1h-4V3h1V2h1V1h-2z"/>
+  </g>
+  <path class="alert" d="M24 1h2v5h-2zM24 7h2v2h-2z"/>
+  <g class="love">
+    <use href="#heart" x="23" y="2"/>
+    <use href="#heart" transform="translate(32 4) scale(.62)"/>
+    <use href="#spark" transform="translate(19 -1) scale(.55)"/>
+  </g>
+  <g class="stars"><use href="#spark" x="-4" y="6"/><use href="#spark" x="32" y="1"/></g>
+  <g class="runner">
+    <g class="runTail">
+      <path d="M13 10H8V9H6V7H5V4H4V3H2v1H1v4h1v2h2v2h3v1h6z"/>
+      <path fill="#777" d="M1 6h4v1H1zM3 9h3v1H3z"/>
+    </g>
+    <g class="hindLegs"><path fill="#888" d="M11 12h4v3h2v2h-5z"/><path d="M9 12h5v3h-1v1h2v2h-5v-1H9z"/></g>
+    <g class="foreLegs"><path fill="#888" d="M19 13h3v2h-1v2h-4v-2h2z"/><path d="M22 13h4v3h2v2h-5v-1h-1z"/></g>
+    <path d="M8 11h1V9h2V8h11v1h3v2h1v4H9v-1H8z"/>
+    <path fill="#999" d="M11 8h2v3h-2zM15 8h2v2h-2z"/>
+    <path d="M19 2h2v1h1v1h1v1h5V4h1V3h1V2h2v7h1v2h2v2h-2v1h-2v1H20v-1h-2v-2h-1V8h1V7h1z"/>
+    <path fill="#777" d="M20 4h1v1h1v1h-2zM31 4h-1v1h-1v1h2zM24 5h1v2h-1zM27 5h1v2h-1zM24 12h3v1h-3z"/>
+    <path fill="#000" d="M27 9h2v2h-2zM33 11h2v1h-2z"/>
+  </g>
+</svg><span class="mew" aria-hidden="true">mew!</span>`
+
+const yarn = `<button class="yarn" data-action="yarn" aria-label="Play with yarn (Y)">
+  <svg aria-hidden="true" viewBox="0 0 24 13" shape-rendering="crispEdges" fill="currentColor">
+    <path class="thread" d="M0 10h2V9h3v1h2v1h3v-1h4v1h-3v1H6v-1H4v-1H2v1H0z"/>
+    <g class="ball">
+      <path d="M15 1h5v1h2v2h1v5h-1v2h-2v1h-5v-1h-2V9h-1V4h1V2h2z"/>
+      <path fill="#111" d="M13 5h1V4h1V3h1V2h1v2h-1v1h-1v1h-2zM13 8h2V7h1V6h1V5h1V3h1v3h-1v1h-1v1h-1v1h-3zM16 10h2V9h1V8h1V6h1v3h-1v1h-1v1h-3zM20 3h1v1h1v1h-2z"/>
+    </g>
+  </svg>
+</button>`
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+let reactionIndex = 0
+let reactionTimer, chaseFrame
+function clearTricks() {
+  clearTimeout(reactionTimer)
+  cancelAnimationFrame(chaseFrame)
+  const stage = query('.catStage')
+  if (!stage) return
+  stage.removeAttribute('data-trick')
+  stage.style.cssText = ''
+}
+
+// Only the eye dots move, one pixel at a time.
+panel.addEventListener('pointermove', (e) => {
+  if (!expanded || reduced.matches || e.pointerType !== 'mouse') return
+  const cat = query('.cat')
+  if (!cat) return
+  const rect = cat.getBoundingClientRect()
+  const x = e.clientX - (rect.left + rect.width * 0.25)
+  const y = e.clientY - (rect.bottom - rect.width * 0.22)
+  const gaze = cat.querySelector('.gaze')
+  const dx = Math.abs(x) < 20 ? 0 : Math.sign(x)
+  const dy = Math.abs(y) < 16 ? 0 : Math.sign(y)
+  const shift = `translate(${dx} ${dy})`
+  if (gaze.getAttribute('transform') !== shift) gaze.setAttribute('transform', shift)
+})
+
+function react(trick) {
+  clearTricks()
+  const stage = query('.catStage')
+  if (!stage) return
+  // Restart even if two taps arrive in the same animation frame.
+  void stage.offsetWidth
+  stage.dataset.trick = trick
+  reactionTimer = setTimeout(clearTricks, trick === 'wash' ? 2050 : 1450)
+}
+
+function playYarn() {
+  if (reduced.matches) return react('purr')
+  clearTricks()
+  const stage = query('.catStage')
+  if (!stage) return
+  stage.dataset.trick = 'chase'
+  const perch = query('.perch')
+  const toy = query('.yarn')
+  const pixel = perch.offsetWidth / 44
+  const ballX = toy.offsetLeft + (toy.offsetWidth * 17.5) / 24
+  const start = perch.offsetLeft
+  const contact = ballX - start - pixel * 35
+  const travel = Math.max(25, stage.clientWidth - ballX - Math.max(120, stage.clientWidth * 0.31))
+  const started = performance.now()
+  let last = -1
+  const unit = (n) => Math.min(1, Math.max(0, n))
+  const arc = (t) => 4 * t * (1 - t)
+  function frame(now) {
+    if (!stage.isConnected || reduced.matches || now - started >= 3000) return clearTricks()
+    chaseFrame = requestAnimationFrame(frame)
+    // Quantize poses to 16 fps to match the hand-drawn pixel grid.
+    const tick = Math.floor(Math.max(0, now - started) * 0.016)
+    if (tick === last) return
+    last = tick
+    const t = tick / 16
+    let catX = 0,
+      lift = 0,
+      yarnX = 0,
+      bounce = 0,
+      direction = 1
+    // A crouch, pounce, then two progressively smaller bounces.
+    if (t < 0.25) {
+      catX = -pixel * t * 8
+      lift = -pixel * 1.5
+    } else if (t < 0.75) {
+      const f = (t - 0.25) * 2
+      catX = contact * f - 2 * pixel * (1 - f)
+      lift = 5 * pixel * arc(f)
+    } else if (t < 1.75) {
+      const f = t - 0.75
+      yarnX = travel * f * (2 - f)
+      bounce =
+        pixel * (f < 0.5 ? 9 * arc(2 * f) : f < 0.75 ? 4 * arc((f - 0.5) * 4) : 1.5 * arc((f - 0.75) * 4))
+      const follow = unit((f - 0.12) / 0.8)
+      catX = contact + travel * follow
+      lift = 1.7 * pixel * arc((follow * 3) % 1)
+    } else {
+      // A second swat rolls the yarn back, then the cat bounds home.
+      const f = unit((t - 1.75) / 0.66)
+      yarnX = travel * (1 - f) * (1 - f)
+      bounce = 3 * pixel * arc(f)
+      const back = unit((t - 1.95) / 0.91)
+      direction = t < 1.9375 ? 1 : -1
+      catX = (contact + travel) * (1 - back)
+      lift = pixel * (back < 0.5 ? 5 : 2) * arc((back * 2) % 1)
+    }
+    const stride = lift > 0 ? [0, 1, 2, 1, 0, -1, -2, -1][tick % 8] : 0
+    const set = (key, value) => stage.style.setProperty('--' + key, value)
+    set('cat-x', Math.round(catX) + 'px')
+    set('cat-y', Math.round(-lift) + 'px')
+    set('direction', direction)
+    set('stride', stride + 'px')
+    set('yarn-x', Math.round(yarnX) + 'px')
+    set('yarn-y', Math.round(-bounce) + 'px')
+    set('spin', Math.round(((yarnX / (toy.offsetWidth * 0.23)) * 180) / Math.PI) + 'deg')
+  }
+  frame(started)
+}
+let expanded = false
+let leaveTimer
+let suppressHover = false
+let preferred = read('featuredPlan', null)
+function featured() {
+  const active = activeIds()
+  return active.includes(preferred)
+    ? preferred
+    : active.find((id) => data()[id].windows?.length || data()[id].budget) || active[0]
+}
+function planBlock(id, primary = false) {
+  const item = data()[id] || {}
+  const count = manualCount(item) ?? item.sessions?.length
+  const name = nameOf(id)
+  const rows = meters(item)
+  const usage = rows.length
+    ? rows
+        .map(({ win: w, label }) => {
+          const n = level(w)
+          return `<span class="petMeter ${n != null && n <= 15 ? 'low' : ''}">
+      <span class="name">${label === '5h limit' ? '5h' : label}:</span>${track(n)}
+      <span class="pct">${n == null ? '—' : n + '% left'}</span>
+      <span class="times">${w?.reset ? '(' + remaining(w.reset) + ')' : ''}</span>
+    </span>`
+        })
+        .join('')
+    : `<span class="missing">${missing(id, item)}</span>`
+  const status =
+    item.error && (item.windows?.length || item.budget)
+      ? 'Cached'
+      : ['Manual', 'Pasted'].includes(item.source)
+        ? item.source
+        : ''
+  const summary = [status, count == null ? '' : count + ' session' + (count === 1 ? '' : 's')]
+    .filter(Boolean)
+    .join(' · ')
+  return `<button class="petPlan" data-plan="${id}" ${primary ? 'data-action="reveal" aria-controls="others" aria-expanded="' + expanded + '"' : 'title="Show ' + name + ' first"'}>
+      <span class="spread">${brand(id)}<span class="sessionTotal">${summary}${primary ? '' : icon('pin')}</span></span>
+      ${usage}
+    </button>`
+}
+function catStage() {
+  return `<div class="catStage">
+      <button class="perch" data-action="cat" aria-label="Pet the cat and toggle other plans" aria-controls="others" aria-expanded="${expanded}">${companion}</button>
+      ${yarn}
+    </div>`
+}
+function moreLabel(open) {
+  const n = activeIds().length - 1
+  if (n > 0 && data().go?.links?.length && !data().go.connected && !data().go.windows)
+    return open ? 'hide all' : n + ' more'
+  if (activeIds().length < ids.length) return open ? 'hide all' : 'all providers'
+  return open ? 'hide plans' : n + ' more plan' + (n === 1 ? '' : 's')
+}
+function petBox() {
+  const first = featured()
+  const others = activeIds().filter((id) => id !== first)
+  if (!first) return `<div class="petBox">${emptyState()}<div id="others" inert></div></div>`
+  return `<div class="petBox">
+    ${demo ? '<span class="petMode">[demo data]</span>' : ''}
+    ${planBlock(first, true)}
+    <div class="petControls">
+      <button data-action="more" aria-controls="others" aria-expanded="${expanded}"><span class="caret" aria-hidden="true">⌄</span><span id="moreLabel">${moreLabel(expanded)}</span></button>
+      ${!bridge && !floating && window.documentPictureInPicture ? command('float', 'f', 'float', 'Float above other apps') : ''}
+      ${phone || pairing ? '<button data-action="devices">iPhone</button>' : ''}
+      ${command('compact', 'c', 'full view')}
+    </div>
+    <div id="others" ${expanded ? '' : 'inert'}><div>
+      ${others.map((id) => planBlock(id)).join('')}
+      ${ids
+        .filter((id) => !activeIds().includes(id))
+        .map(connectionRow)
+        .join('')}
+      ${activeIds()
+        .filter((id) => !meters(data()[id]).length)
+        .map(
+          (id) =>
+            `<button class="onlyDetail" data-detail="${id}">Connect ${providers[id].name} ${icon('arrow-right')}</button>`,
+        )
+        .join('')}
+      ${!others.length && meters(data()[first]).length ? `<button class="onlyDetail" data-detail="${first}">${status(data()[first])} · Details ↗</button>` : ''}
+      ${
+        data().go?.links?.length && (data().go?.windows?.length || data().go?.budget)
+          ? `<button class="onlyDetail" data-action="mode">${data()
+              .go.links.map((p) => p.name)
+              .join(' · ')} ↗</button>`
+          : ''
+      }
+    </div></div>
+    </div>`
+}
+function reveal(open) {
+  clearTimeout(leaveTimer)
+  if (!compact || !sample || modal.open) return
+  if (open && query('.catStage')?.dataset.trick === 'wash') clearTricks()
+  expanded = open
+  panel.classList.toggle('awake', open)
+  query('#others').inert = !open
+  if (query('#moreLabel')) query('#moreLabel').textContent = moreLabel(open)
+  panel
+    .querySelectorAll('[aria-controls="others"]')
+    .forEach((el) => el.setAttribute('aria-expanded', String(open)))
+}
+function dismiss() {
+  if (!compact) return
+  suppressHover = hoverArea.matches(':hover')
+  if (query('#others')?.contains(document.activeElement))
+    query('[data-action=more]')?.focus({ preventScroll: true })
+  reveal(false)
+}
+const hoverArea = floating ? document.body : panel
+hoverArea.addEventListener('pointerenter', (e) => {
+  clearTimeout(leaveTimer)
+  if (e.pointerType === 'mouse' && !suppressHover) reveal(true)
+})
+hoverArea.addEventListener('pointerleave', (e) => {
+  suppressHover = false
+  if (e.pointerType !== 'mouse') return
+  leaveTimer = setTimeout(() => {
+    if (!hoverArea.matches(':hover') && !panel.querySelector(':focus-visible')) reveal(false)
+  }, 240)
+})
+panel.addEventListener('focusout', () => {
+  requestAnimationFrame(() => {
+    if (expanded && !panel.contains(document.activeElement) && !panel.matches(':hover')) reveal(false)
+  })
+})
+document.addEventListener('pointerdown', (e) => {
+  if (expanded && !panel.contains(e.target)) dismiss()
+})
+function feature(id) {
+  preferred = id
+  save('featuredPlan', id)
+  dismiss()
+  render()
+}
+function render() {
+  const focused = document.activeElement
+  const focusKey = focused?.closest('main')
+    ? ['action', 'tab', 'filter', 'session', 'plan'].find((k) => focused.dataset[k])
+    : null
+  const scroll = query('.scroll')?.scrollTop || 0
+  panel.className = compact ? (expanded ? 'compact awake' : 'compact') : ''
+  const mode = demo ? 'demo data' : 'my data'
+  const controls = [
+    command('tabs', '←/→', 'tabs', 'Switch tabs'),
+    command('refresh', 'r', busy ? 'loading' : 'refresh', 'Last checked ' + age(updated)),
+    command('compact', 'c', 'pet'),
+    !floating && command('float', 'f', 'float', 'Float above other apps'),
+    command('settings', 's', 'settings'),
+  ].filter(Boolean)
+  // Retain the animated sprite and its timeline when usage data changes.
+  if (compact) {
+    const box = query('.petBox')
+    if (box) {
+      box.outerHTML = petBox()
+      query('.perch').setAttribute('aria-expanded', String(expanded))
+    } else panel.innerHTML = catStage() + petBox()
+  } else {
+    panel.innerHTML = `<header>
+      <h1><span aria-hidden="true">&gt;_</span> Session status</h1>
+      <button class="mode" data-action="mode" title="Manage connections">[${mode}]</button>
+    </header>
+    <nav aria-label="Usage">
+      ${tabs.map((t, j) => `<button class="tab ${j === tab ? 'active' : ''}" data-tab="${j}" aria-pressed="${j === tab}">${t}</button>`).join('')}
+    </nav>
+    <div id="view">${tab === 0 ? overviewPage() : tab === 1 ? sessions() : connections()}</div>
+    <footer>${controls.join('<span aria-hidden="true">·</span>')}</footer>`
+  }
+  if (query('.scroll')) query('.scroll').scrollTop = scroll
+  if (focusKey) query(`[data-${focusKey}="${focused.dataset[focusKey]}"]`)?.focus({ preventScroll: true })
+}
+function dialog(title, body) {
+  modal.innerHTML = `<div class="spread top"><h2>${title}</h2>${command('close', 'esc', 'close')}</div>${body}`
+  if (!modal.open) modal.showModal()
+}
+function settings() {
+  dialog(
+    'Widget settings',
+    `
+    <label class="spread">Show first in pet view<select id="featured"><option value="">Automatic</option>${activeIds()
+      .map((id) => `<option value="${id}" ${preferred === id ? 'selected' : ''}>${nameOf(id)}</option>`)
+      .join('')}</select></label>
+    <label class="spread">Check for updates<select id="interval">${[1, 5, 15, 0].map((n) => `<option value="${n}" ${prefs.interval === n ? 'selected' : ''}>${n ? 'Every ' + n + ' min' : 'Manually'}</option>`).join('')}</select></label>
+    <label class="spread"><span>Show reset times<small>Use local dates and times instead of countdowns.</small></span><input id="clock" type="checkbox" ${prefs.clock ? 'checked' : ''}></label>
+    <label class="spread"><span>Demo data<small>Keep sample readings separate from your plans.</small></span><input id="demo" type="checkbox" ${demo ? 'checked' : ''}></label>
+    <div class="spread"><span>Mac, Windows & iPhone</span><button class="basic" data-action="devices">Setup guide</button></div>
+    <button class="basic primary" data-action="apply">Save settings</button>`,
+  )
+}
+window.addEventListener('show-phone', devices)
+function phoneSetup() {
+  const reason = {
+    missing:
+      'Open Scriptable on your iPhone once. Make sure both devices use the same iCloud Drive, then retry after the Scriptable folder appears in Finder.',
+    access: 'Allow LimitDeck to access iCloud Drive on your Mac, then retry.',
+    conflict: 'Another file already uses this widget name in Scriptable. It was left untouched.',
+  }[phone.problem]
+  const done = phone.enabled && !reason
+  dialog(
+    'iPhone widget',
+    done
+      ? `
+    <p><strong>Installed in iCloud Drive.</strong> Give it a moment to sync to Scriptable on your phone.</p>
+    <p>Hold the Home Screen → Edit → Add Widget → Scriptable. Add a widget, then hold it and choose Edit Widget → Script → <strong>LimitDeck</strong>.</p>
+    <p>Choose large for all plans. Keep the Mac app open for fresh readings. iOS decides when to refresh.</p>
+    <button data-action="phone-stop" class="basic">Stop sync</button>`
+      : `
+    <div class="store"><a href="https://apps.apple.com/app/id1405459188" target="_blank" rel="noreferrer"><img src="scriptable.png" alt="Get Scriptable on the App Store"></a>
+    <p>Scan with your iPhone to get <strong>Scriptable</strong>. Open it once using the same iCloud Drive as this Mac.</p></div>
+    <p>Install adds LimitDeck to Scriptable and syncs plan names, percentages, reset times and session counts through iCloud Drive.</p>
+    ${reason ? '<p role="alert">' + reason + '</p>' : ''}
+    <button class="basic primary" data-action="phone-install">${reason ? 'Try again' : 'Install iPhone widget'}</button>
+    ${phone.enabled ? '<button data-action="phone-stop" class="basic">Stop sync</button>' : ''}`,
+  )
+}
+async function changePhone(enable, button) {
+  button.disabled = true
+  button.textContent = enable ? 'Installing…' : 'Stopping…'
+  try {
+    const response = await fetch('/iphone', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enable }),
+    })
+    if (!response.ok) throw Error()
+    phone = await response.json()
+    if (!modal.open) return
+    if (enable || phone.problem) phoneSetup()
+    else
+      dialog(
+        'Sync stopped',
+        '<p>No more readings will be sent. The widget and last snapshot remain in your Scriptable folder until you remove them.</p>',
+      )
+  } catch {
+    button.disabled = false
+    button.textContent = 'Retry'
+    toast('Could not reach the Mac app')
+  }
+}
+function wifiDialog(qr = '', error = '') {
+  const { enabled, addresses, address, problem } = pairing
+  dialog(
+    'Pair iPhone',
+    `
+    ${
+      qr
+        ? `<img class="pairCode" alt="Private pairing QR" src="${qr}">
+      <p>Scan in Camera for the live view or in the iOS companion for WidgetKit. Add the widget from the iPhone Home Screen.</p>
+      <p>Keep this code private. Anyone with it on this network can read your summary.</p>`
+        : `<p>Use the same trusted Wi-Fi as this computer. No shared account needed. The phone gets encrypted plan summaries while LimitDeck is running.</p>
+      ${addresses.length ? `<label class="spread">Computer IP<select id="wifiAddress">${addresses.map((ip) => `<option ${ip === address ? 'selected' : ''}>${ip}</option>`).join('')}</select></label>` : '<p>Join a private Wi-Fi network, then check again.</p>'}
+      ${error || problem ? `<p role="alert">${error || problem}</p>` : ''}
+      ${addresses.length ? `<button class="basic primary" data-action="wifi-start">${enabled ? 'Show QR' : 'Start sharing & show QR'}</button>` : '<button class="basic" data-action="wifi-retry">Check again</button>'}`
+    }
+    ${enabled || problem ? '<button class="basic" data-action="wifi-stop">Stop sharing & revoke QR</button>' : ''}
+    ${phone && !qr ? '<div class="row"><button class="basic" data-action="icloud">Scriptable via iCloud</button></div>' : ''}`,
+  )
+}
+async function changeWifi(enable, button) {
+  button.disabled = true
+  const address = query('#wifiAddress')?.value
+  try {
+    const response = await fetch('/pair', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enable, address }),
+    })
+    if (!response.ok) throw Error()
+    const { qr, ...state } = await response.json()
+    pairing = state
+    if (button.isConnected && modal.open) wifiDialog(qr)
+  } catch {
+    if (button.isConnected && modal.open)
+      wifiDialog('', 'Check the selected network and port 4732, then retry.')
+  }
+}
+function devices() {
+  if (pairing) return wifiDialog()
+  if (phone) return phoneSetup()
+  dialog(
+    'Use on your devices',
+    `<h3>Mac & Windows</h3><p>Run <code>npm ci &amp;&amp; npm start</code> in the downloaded folder with Node.js 22.13 or newer. Use Chrome or Edge and select <strong>f float</strong> for an always-on-top widget. Hover over the cat to see all plans. Select another plan to show it first.</p>
+   <h3>iPhone Home Screen</h3><p>Follow the private sharing steps in README.md on your host. Import LimitDeck.scriptable into Scriptable, run it to pair, then add a small or medium Scriptable widget. Tap it to open all plans.</p>
+   <p>Keep the host awake for updates. Demo readings stay in this browser.</p>
+   ${preview ? '<a class="basic primary" href="LimitDeck.zip" download>Download LimitDeck</a>' : ''}`,
+  )
+}
+function claudeAction(item) {
+  if (item?.setup === 'custom')
+    return '<p>Your custom Claude status line is unchanged. See README.md to integrate it.</p>'
+  if (item?.setup === 'available')
+    return '<button class="basic primary" data-action="install">Enable usage</button>'
+  if (item?.setup === 'enabled')
+    return '<button class="basic" data-action="remove">Remove status line</button>'
+  return '<p>Check Claude settings on the host.</p>'
+}
+async function changeClaude(operation, btn) {
+  btn.disabled = true
+  try {
+    const response = await fetch('/claude-status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ operation }),
+    })
+    if (!response.ok) throw Error()
+    modal.close()
+    setDemo(false)
+    await refresh(false, true)
+    dialog(
+      operation === 'install' ? 'Usage enabled' : 'Status line removed',
+      operation === 'install'
+        ? '<p>Restart Claude Code and send a message. Your limits will appear here automatically.</p>'
+        : '<p>Restart Claude Code to apply the change. The stored snapshot was cleared.</p>',
+    )
+  } catch {
+    dialog(
+      'Couldn’t change the status line',
+      '<p>Check your Claude Code settings. An existing custom status line must be integrated separately.</p>',
+    )
+  }
+}
+const resumed = new Set()
+const pageTitle = (id) =>
+  id === 'codex' ? 'Codex → Settings → Usage' : id === 'go' ? 'Go subscription' : 'Settings → Usage'
+function decode(id, csv) {
+  if (!ids.includes(id) || typeof csv !== 'string' || !/^[-0-9,]{1,60}$/.test(csv)) return null
+  const values = csv.split(',').map(Number)
+  if (values.length !== 7 || !values.every(Number.isInteger)) return null
+  const windows = values.slice(1, id === 'go' ? 4 : 3).map((left, i) => {
+    if (left < 0 || left > 100) return null
+    const min = values[i + 4]
+    return { left, reset: min > 0 && min <= 44640 ? Date.now() + min * 60000 : null }
+  })
+  return windows.some(Boolean) ? { windows, tier: values[0] } : null
+}
+function pageActions(id, item) {
+  if (remote || preview) return ''
+  const title = providers[id].name
+  return `<p>${bridge ? 'Use the new window to sign in and open <strong>' + pageTitle(id) + '</strong>. LimitDeck checks the English usage labels every five minutes. If sign-in is blocked, use Paste usage text.' : 'Open the provider dashboard, then copy the usage section.'}</p>
+    ${bridge ? `<button class="basic primary" data-connect="${id}">${item?.source === 'Usage page' ? 'Reopen' : 'Connect'} ${title}</button>` : ''}
+    <div class="row"><button class="basic" data-paste="${id}">Paste usage text</button></div>
+    ${['Usage page', 'Pasted'].includes(item?.source) ? `<button class="basic" data-clear="${id}">${item.source === 'Usage page' ? 'Stop page sync' : 'Remove pasted reading'}</button>` : ''}`
+}
+async function pasteUsage(id) {
+  try {
+    await loadUsageReader()
+  } catch {
+    usageReaderReady = null
+    toast('Unable to load the reader')
+    return
+  }
+  dialog(
+    'Import ' + providers[id].name,
+    `
+    <p>Copy the usage section from <strong>${pageTitle(id)}</strong>. Include the labels and percentages. Leave out personal information.</p>
+    <p><a target="_blank" rel="noreferrer" href="${providers[id].link}">Open provider dashboard ↗</a></p>
+    <textarea id="usageText" aria-label="Usage text" placeholder="${id === 'go' ? '5-hour limit 35% used' : 'Current session 35% used'}"></textarea>
+    <p id="importPreview" role="status">Only the parsed readings are saved. This is a one-time import.</p>
+    <button class="basic primary" disabled id="importBtn">Save reading</button>`,
+  )
+  const field = query('#usageText'),
+    btn = query('#importBtn')
+  field.oninput = () => {
+    const result = decode(id, readUsageText(id, field.value))
+    btn.disabled = !result
+    query('#importPreview').textContent = result
+      ? result.windows
+          .map((w, i) => (w ? labels[i] + ' · ' + w.left + '% left' : ''))
+          .filter(Boolean)
+          .join('   /   ')
+      : 'No percentage found. Include the English limit labels and usage percentages.'
+    btn.onclick = () => {
+      if (result) manual(id, result.windows, null, 'Pasted', result.tier)
+    }
+  }
+  field.focus()
+}
+window.addEventListener('usage-reading', async (e) => {
+  if (!bridge || preview || remote) return
+  const id = e.detail?.id
+  const result = decode(id, e.detail?.csv)
+  if (!result) return
+  const first = personal[id]?.source !== 'Usage page'
+  resumed.add(id)
+  await manual(id, result.windows, null, 'Usage page', result.tier, !first)
+})
+function detail(id) {
+  const p = providers[id],
+    item = personal[id]
+  dialog(
+    item?.plan ? nameOf(id, personal) : bridge ? p.name : p.label,
+    `${pageActions(id, item)}
+    ${!remote && !preview ? `<details class="cliSetup" ${id === 'claude' && item?.connected && !item?.windows ? 'open' : ''}><summary>Command-line setup</summary><p>${p.help}</p>${id === 'claude' ? claudeAction(item) : ''}</details>` : `<p>${p.help}</p>`}
+    ${id === 'go' ? linked(personal) : ''}
+    ${item?.budget ? '<p>Budget shows the lowest remaining percentage across all-service monthly Console spend limits. It can be shared by a workspace.</p>' : ''}
+    <div class="row"><a href="${p.link}" class="basic" target="_blank" rel="noreferrer">Provider dashboard ${icon('arrow-up-right')}</a></div>
+    <div class="spread"><span>${status(item)}</span>${!remote ? `<button class="basic" data-edit="${id}">Enter manually</button>` : ''}</div>
+    ${item?.error ? `<p>${item.error}</p>` : ''}
+    ${
+      meters(item || {})
+        .map(
+          ({ win: w, label }) =>
+            `<div class="spread"><span>${label} · ${level(w) == null ? '—' : level(w) + '% left'}</span><small>${w?.reset ? date(w.reset) : 'No reset time'}</small></div>`,
+        )
+        .join('') || ''
+    }
+    ${item?.source === 'Manual' && !remote ? `<button class="basic" data-clear="${id}">Remove manual readings</button>` : ''}
+    ${demo ? '<p>The overview currently shows sample data.</p>' : ''}
+    ${preview ? '<button class="basic primary" data-action="devices">Set up automatic updates</button>' : ''}`,
+  )
+}
+const localTime = (t) =>
+  t ? new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''
+function edit(id) {
+  const item = personal[id]
+  dialog(
+    providers[id].name + ' · Manual entry',
+    `<form id="manual" data-id="${id}">
+    <p>Enter the percentage remaining for each limit. Reset times are optional and use your device’s time zone. Manual readings override automatic updates until removed.</p>
+    <div class="field"><small>Limit</small><small>% left</small><small>Resets at</small></div>
+    ${labels
+      .slice(0, id === 'go' ? 3 : 2)
+      .map((label, j) => {
+        const w = item?.windows?.[j]
+        return `<label class="field"><small>${label}</small><input type="number" aria-label="${label} remaining" min="0" max="100" name="left" value="${level(w) ?? ''}" placeholder="—"><input name="reset" type="datetime-local" aria-label="${label} reset" value="${level(w) != null ? localTime(w.reset) : ''}"></label>`
+      })
+      .join('')}
+    <label class="spread" style="margin-top:16px">Sessions today<input type="number" min="0" max="9999" name="count" style="width:120px" placeholder="Automatic" value="${manualCount(item) ?? ''}"></label>
+    <p id="message" role="alert"></p><button class="basic primary">Save readings</button></form>`,
+  )
+}
+modal.onsubmit = async (e) => {
+  e.preventDefault()
+  const f = new FormData(e.target)
+  const windows = f
+    .getAll('left')
+    .map((s, i) => (s === '' ? null : { left: Number(s), reset: Date.parse(f.getAll('reset')[i]) || null }))
+  if (!windows.some(Boolean) || windows.some((w) => w?.reset && w.reset <= Date.now())) {
+    query('#message').textContent = 'Enter at least one percentage and use future reset times.'
+    return
+  }
+  await manual(e.target.dataset.id, windows, f.get('count') === '' ? null : Number(f.get('count')))
+}
+async function manual(id, windows, count = null, source = 'Manual', tier = 0, quiet = false) {
+  try {
+    if (preview) {
+      if (windows) personal[id] = { windows, count, source: 'Manual', updated: Date.now() }
+      else delete personal[id]
+      save('personal', personal)
+    } else {
+      const r = await fetch('/manual', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, windows, count, source, tier }),
+      })
+      if (!r.ok) throw Error()
+    }
+    if (bridge && source !== 'Usage page' && personal[id]?.source === 'Usage page') {
+      bridge.postMessage({ action: 'stop', provider: id })
+      resumed.delete(id)
+    }
+    if (!quiet) {
+      modal.close()
+      setDemo(false)
+      tab = 0
+    }
+    if (busy) setTimeout(() => refresh(), 1000)
+    else await refresh()
+    if (!quiet)
+      toast(
+        windows
+          ? source === 'Usage page'
+            ? providers[id].name + ' synced'
+            : 'Readings saved'
+          : 'Reading removed',
+      )
+  } catch {
+    dialog('Couldn’t save', '<p>Check the connection to your local server.</p>')
+  }
+}
+function setDemo(enabled) {
+  demo = enabled
+  save('demo', demo)
+}
+function schedule() {
+  clearInterval(timer)
+  if (prefs.interval) timer = setInterval(() => refresh(), prefs.interval * 60000)
+}
+let lastScan = 0
+window.addEventListener('focus', () => {
+  if (sample && !remote && !preview && !demo && prefs.interval && Date.now() - lastScan > 5000)
+    refresh(false, true)
+})
+async function refresh(user = false, rescan = user) {
+  if (busy) return
+  busy = true
+  lastScan = Date.now()
+  const scan = query('[data-action=scan]')
+  if (scan) {
+    scan.disabled = true
+    scan.textContent = 'Checking…'
+  }
+  const control = query('[data-action=refresh]')
+  if (control) control.lastChild.textContent = ' loading'
+  try {
+    const pair = localStorage.getItem('pair')
+    const r = await fetch('/usage', {
+      headers: {
+        ...(pair ? { Authorization: 'Bearer ' + pair } : {}),
+        ...(rescan && !remote && !preview ? { 'X-LimitDeck-Rescan': '1' } : {}),
+      },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(20000),
+    })
+    if (r.status === 401) {
+      dialog(
+        'Pair this device',
+        '<p>Open the private link printed by your LimitDeck host. Check README.md for pairing instructions.</p>',
+      )
+      return
+    }
+    if (!r.ok) throw Error()
+    const result = await r.json()
+    preview = !!result.preview
+    remote = !!result.remote
+    phone = result.phone || null
+    pairing = result.pairing || null
+    personal = preview ? read('personal', {}) : result.data
+    demo = read('demo', preview)
+    updated = Date.now()
+    sample ??= examples()
+    if (bridge && !remote && !preview) {
+      for (const id of ids) {
+        if (personal[id]?.source === 'Usage page' && !resumed.has(id)) {
+          resumed.add(id)
+          bridge.postMessage({ provider: id, action: 'resume' })
+        }
+      }
+    }
+    if (user) {
+      toast(demo ? 'Demo data refreshed' : preview ? 'Manual readings reloaded' : 'Checked for new readings')
+    }
+  } catch {
+    if (!sample)
+      panel.innerHTML =
+        '<section id="view" class="provider"><h2>Host unavailable</h2><p>Start LimitDeck and try again.</p><button class="basic" data-action="refresh">Retry</button></section>'
+    else toast('Refresh failed · Showing previous readings')
+  } finally {
+    busy = false
+    if (sample) render()
+  }
+}
+async function float() {
+  if (!window.documentPictureInPicture)
+    return dialog(
+      'Floating window',
+      '<p>Open LimitDeck directly in desktop Chrome or Edge to float it above other apps. On iPhone, use the Home Screen widget.</p><button class="basic primary" data-action="devices">Device setup</button>',
+    )
+  try {
+    const win = await window.documentPictureInPicture.requestWindow({ width: 430, height: 253 })
+    const iframe = win.document.createElement('iframe')
+    iframe.src = '/?floating'
+    iframe.style = 'width:100%;height:100%;border:none;display:block'
+    win.document.body.style = 'margin:0;height:100dvh;background:#000'
+    win.document.body.append(iframe)
+  } catch {
+    dialog(
+      'Floating window unavailable',
+      '<p>Open the dashboard in a standalone Chrome or Edge tab, then try again.</p>',
+    )
+  }
+}
+document.addEventListener('click', (e) => {
+  if (e.target === modal) {
+    const b = modal.getBoundingClientRect()
+    if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) modal.close()
+  }
+  const btn = e.target.closest('button')
+  if (!btn) return
+  const d = btn.dataset
+  if (d.tab) {
+    tab = Number(d.tab)
+    filter = 'all'
+    render()
+  }
+  if (d.session) {
+    tab = 1
+    filter = d.session
+    render()
+  }
+  if (d.filter) {
+    filter = d.filter
+    render()
+  }
+  if (d.plan && !d.action) feature(d.plan)
+  if (d.paste) pasteUsage(d.paste)
+  if (d.connect && bridge) {
+    modal.close()
+    bridge.postMessage({ provider: d.connect, action: 'connect' })
+  }
+  if (d.detail) detail(d.detail)
+  if (d.edit) edit(d.edit)
+  if (d.clear) manual(d.clear, null)
+  switch (d.action) {
+    case 'install':
+    case 'remove':
+      changeClaude(d.action, btn)
+      break
+    case 'scan':
+      setDemo(false)
+      refresh(true)
+      break
+    case 'refresh':
+      refresh(true)
+      break
+    case 'settings':
+      settings()
+      break
+    case 'wifi-start':
+    case 'wifi-stop':
+      changeWifi(d.action === 'wifi-start', btn)
+      break
+    case 'wifi-retry':
+      refresh().then(devices)
+      break
+    case 'icloud':
+      phoneSetup()
+      break
+    case 'phone-install':
+    case 'phone-stop':
+      changePhone(d.action === 'phone-install', btn)
+      break
+    case 'devices':
+      devices()
+      break
+    case 'float':
+      float()
+      break
+    case 'close':
+      modal.close()
+      break
+    case 'tabs':
+      changeTab(1)
+      break
+    case 'mode':
+      compact = false
+      tab = 2
+      render()
+      break
+    case 'toggle':
+      setDemo(!demo)
+      tab = 0
+      render()
+      break
+    case 'yarn':
+      playYarn()
+      break
+    case 'cat':
+      if (expanded) dismiss()
+      else reveal(true)
+      react(['purr', 'wave', 'hop'][reactionIndex++ % 3])
+      break
+    case 'reveal':
+    case 'more':
+      if (expanded) dismiss()
+      else reveal(true)
+      break
+    case 'compact':
+      expanded = false
+      compact = !compact
+      suppressHover = panel.matches(':hover')
+      render()
+      break
+    case 'apply':
+      preferred = query('#featured').value
+      save('featuredPlan', preferred)
+      prefs.clock = query('#clock').checked
+      prefs.interval = Number(query('#interval').value)
+      save('prefs', prefs)
+      setDemo(query('#demo').checked)
+      schedule()
+      modal.close()
+      render()
+      break
+  }
+})
+function changeTab(step) {
+  tab = (tab + step + tabs.length) % tabs.length
+  filter = 'all'
+  render()
+  query('.tab.active')?.focus({ preventScroll: true })
+}
+document.addEventListener('keydown', (e) => {
+  if (modal.open || e.metaKey || e.ctrlKey || e.altKey || e.repeat || !sample) return
+  if (compact && e.key.toLowerCase() === 'y') {
+    playYarn()
+    return
+  }
+  if (compact && e.key === 'Escape') {
+    dismiss()
+    return
+  }
+  if (compact && e.key.toLowerCase() === 's') {
+    settings()
+    return
+  }
+  if (compact && e.key.toLowerCase() === 'r') {
+    refresh(true)
+    return
+  }
+  if (compact && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
+    e.preventDefault()
+    reveal(true)
+    const plans = [...panel.querySelectorAll('[data-plan],.connectRow')]
+    if (!plans.length) return
+    const index = Math.max(0, plans.indexOf(document.activeElement))
+    plans[(index + (e.key === 'ArrowDown' ? 1 : -1) + plans.length) % plans.length].focus()
+    return
+  }
+  if (!compact && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    e.preventDefault()
+    changeTab(e.key === 'ArrowLeft' ? -1 : 1)
+    return
+  }
+  const action = { c: 'compact', r: 'refresh', s: 'settings', f: 'float' }[e.key.toLowerCase()]
+  if (action) query(`[data-action="${action}"]`)?.click()
+})
+window.addEventListener('storage', () => {
+  preferred = read('featuredPlan', null)
+  Object.assign(prefs, read('prefs', prefs))
+  schedule()
+  refresh()
+})
+setInterval(() => {
+  if (!sample || modal.open) return
+  if (new Date(updated).toDateString() !== new Date().toDateString()) {
+    sample = examples()
+    refresh()
+  } else render()
+}, 30000)
+setInterval(() => {
+  if (!compact || !sample || modal.open || expanded || document.hidden || reduced.matches) return
+  const stage = query('.catStage')
+  if (stage && !stage.dataset.trick) react('wash')
+}, 17500)
+reduced.addEventListener('change', () => {
+  if (reduced.matches && query('.catStage:is([data-trick="chase"],[data-trick="wash"])')) clearTricks()
+})
+schedule()
+refresh()
+
+// AppKit sizes the floating panel to its contents while keeping the cat's perch fixed.
+if (bridge) {
+  let last = ''
+  const sizeWindow = () => {
+    const small = compact && !modal.open
+    const height = modal.open
+      ? 645
+      : compact
+        ? Math.ceil(panel.getBoundingClientRect().height) + 26
+        : Math.max(480, Math.ceil(panel.getBoundingClientRect().height) + 44)
+    const key = small + '-' + height
+    if (last === key) return
+    last = key
+    bridge.postMessage({ compact: small, height })
+  }
+  window.addEventListener('provider-closed', () => {
+    last = ''
+    sizeWindow()
+  })
+  new ResizeObserver(sizeWindow).observe(panel)
+  new MutationObserver(sizeWindow).observe(modal, { attributes: true, attributeFilter: ['open'] })
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest('a')
+    if (link && link.protocol === 'https:') {
+      event.preventDefault()
+      bridge.postMessage({ url: link.href })
+    }
+  })
+}

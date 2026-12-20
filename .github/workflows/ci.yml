@@ -1,0 +1,44 @@
+name: Test and build
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+  desktop:
+    needs: test
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: windows
+          - os: macos-latest
+            platform: mac
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - if: matrix.platform == 'windows'
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - run: npm run build:${{ matrix.platform }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: limitdeck-${{ matrix.platform }}
+          path: dist/LimitDeck-*
