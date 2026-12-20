@@ -4,10 +4,10 @@ import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { claudeSetup } from './claude-setup.mjs'
+import { claudeSetup, store } from './claude-setup.mjs'
 import { wifiPairing } from './pairing.mjs'
 import { phoneSync } from './phone.mjs'
-import { collect, validManual } from './usage.mjs'
+import { collect, validManual, autoConnect } from './usage.mjs'
 
 const preview = process.argv.includes('--preview')
 const windowsHost = !preview && process.argv.includes('--windows')
@@ -52,8 +52,13 @@ if (!preview) {
 }
 const wifi = !preview ? await wifiPairing(dir) : null
 const phone = desktop && !windowsHost ? await phoneSync(homedir(), dir) : null
+let autoChecked = false
 async function readings(rescan = false) {
-  const data = await collect(dir, rescan)
+  let data = await collect(dir, rescan)
+  if (!autoChecked && !preview) {
+    autoChecked = true
+    if (await autoConnect(dir, data).catch(() => false)) data = await collect(dir, true)
+  }
   for (const [id, m] of Object.entries(manual)) {
     if (Object.hasOwn(data, id)) {
       const cached = m.source === 'Usage page' && Date.now() - m.updated > 12 * 60000
@@ -130,7 +135,7 @@ const server = createServer(async (req, res) => {
       !preview &&
       !remote &&
       req.method === 'POST' &&
-      (['manual', 'claude-status', 'pair'].includes(file) || (file === 'iphone' && phone))
+      (['manual', 'claude-status', 'pair', 'keys'].includes(file) || (file === 'iphone' && phone))
     ) {
       if (req.headers.origin !== 'http://' + host || req.headers['content-type'] !== 'application/json')
         return respond(403, {})
@@ -151,6 +156,23 @@ const server = createServer(async (req, res) => {
         if (typeof enable !== 'boolean') return respond(400, {})
         await phone.change(enable, enable ? await readings() : null)
         return respond(200, phone.info())
+      }
+      if (file === 'keys') {
+        // API keys stay on this computer in a file only the user can read.
+        const { provider, key } = JSON.parse(s)
+        if (provider !== 'deepseek' || (key !== null && !(typeof key === 'string' && /^[\x21-\x7e]{8,200}$/.test(key))))
+          return respond(400, {})
+        const keyFile = join(dir, 'keys.json')
+        let keys = {}
+        try {
+          keys = JSON.parse(await readFile(keyFile, 'utf8'))
+        } catch {}
+        if (key) keys[provider] = key
+        else delete keys[provider]
+        await mkdir(dir, { recursive: true })
+        await store(keyFile, keys)
+        const data = await readings(true)
+        return respond(200, { item: data[provider] })
       }
       if (file === 'claude-status') {
         const { operation } = JSON.parse(s)

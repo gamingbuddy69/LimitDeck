@@ -18,13 +18,17 @@ These are experimental builds. Windows downloads are unsigned and the Mac build 
 
 ## Connect your plans
 
-Choose **Full view → Connections**. LimitDeck checks compatible command-line tools on the computer. For browser-based accounts, choose **Connect** for each provider, sign in inside the separate window and open the matching usage page. LimitDeck checks recognized pages again roughly every five minutes.
+Choose **Full view → Connections → Connect all**. LimitDeck finds every supported AI tool that is signed in on the computer and connects it, with no other steps. On first start it also turns on the Claude Code status line, if you have no custom one; removing it later is respected. Tools that are not on the computer stay hidden. For browser-based accounts, choose **Connect** for each provider, sign in inside the separate window and open the matching usage page. LimitDeck checks recognized pages again roughly every five minutes.
 
 | Provider | Usage page | What you can see |
 | --- | --- | --- |
 | ChatGPT via Codex | [Codex usage](https://chatgpt.com/codex/settings/usage) | Codex five-hour and weekly allowances when available. Ordinary ChatGPT messages and API billing are separate. |
 | Claude | [Settings → Usage](https://claude.ai/settings/usage) | Current session and weekly limits. Claude Code users can enable the optional status line. |
 | OpenCode | [Console](https://opencode.ai/console) → Go subscription | Go five-hour, weekly and monthly windows. Compatible CLI versions can also report Console budgets. |
+| Gemini CLI | Sign in with **Login with Google** in `gemini` | Daily Pro and Flash quotas for Gemini Code Assist sign-ins. LimitDeck does not renew the sign-in; run `gemini` when it asks. API-key and Vertex sign-ins have no quota. |
+| GitHub Copilot | `gh auth login` (GitHub CLI) | Monthly premium requests, and chat if your plan limits it. |
+| Cursor | Sign in to the Cursor app | Monthly plan usage. |
+| DeepSeek API | Paste an API key in **Connections → DeepSeek**, or set `DEEPSEEK_API_KEY` | Account balance. |
 
 Existing browser sessions stay in your browser. A connected provider may omit a plan name or quota. English usage-page formats can change, and some sign-in methods block embedded browsers. **Paste usage text** imports a one-time reading if needed. **Stop page sync** removes that override and restores automatic CLI discovery.
 
@@ -61,7 +65,7 @@ npm ci
 npm start
 ```
 
-Open [the local dashboard](http://127.0.0.1:4731). Chrome and Edge can float the pet above other windows. The browser version supports CLI discovery, usage text import and Wi-Fi pairing. Embedded sign-in windows are available in the desktop apps.
+On Windows, **Start on Windows.cmd** (or `npm run widget`) opens the tray widget. `npm start` still serves the browser dashboard at [the local dashboard](http://127.0.0.1:4731) on any system. Chrome and Edge can float the pet above other windows. The browser version supports CLI discovery, usage text import and Wi-Fi pairing. Embedded sign-in windows are available in the desktop apps.
 
 | Command | Purpose |
 | --- | --- |

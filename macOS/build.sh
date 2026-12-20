@@ -63,6 +63,8 @@ cp -R "$ROOT/generated" "$RESOURCES/generated"
 cp -R "$ROOT/mobile" "$RESOURCES/mobile"
 cp "$ROOT/LICENSE" "$RESOURCES/LICENSE"
 while IFS= read -r -d '' file; do cp "$file" "$RESOURCES/"; done < <(find "$ROOT" -maxdepth 1 -type f -name '*.mjs' ! -name 'tests*.mjs' -print0)
+mkdir -p "$RESOURCES/providers"
+while IFS= read -r -d '' file; do cp "$file" "$RESOURCES/providers/"; done < <(find "$ROOT/providers" -maxdepth 1 -type f -name '*.mjs' ! -name '*.test.mjs' -print0)
 
 codesign --force --sign - "$APP"
 codesign --verify --deep --strict "$APP"

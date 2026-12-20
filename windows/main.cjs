@@ -3,6 +3,7 @@
 const { app, BrowserWindow, Menu, Tray, ipcMain, shell, nativeImage } = require('electron')
 const { spawn } = require('node:child_process')
 const { readFile, writeFile, mkdir } = require('node:fs/promises')
+const { existsSync } = require('node:fs')
 const { join } = require('node:path')
 
 const PORT = 4731
@@ -209,7 +210,9 @@ async function persistPage(provider, value) {
 
 async function startServer() {
   const root = app.getAppPath()
-  const node = join(root, 'runtime', 'node.exe')
+  const bundledNode = join(root, 'runtime', 'node.exe')
+  // Packaged builds ship their own runtime; running from source falls back to Node on PATH.
+  const node = existsSync(bundledNode) ? bundledNode : 'node'
   server = spawn(node, [join(root, 'server.mjs'), '--windows'], {
     cwd: root,
     windowsHide: true,
@@ -261,7 +264,9 @@ function updateTrayMenu() {
       { label: 'Show LimitDeck', click: showDashboard },
       { label: 'Hide LimitDeck', click: () => dashboard?.hide() },
       { type: 'separator' },
+      // From source, Electron runs from the npx cache, which is not a stable sign-in target.
       {
+        visible: app.isPackaged,
         label: 'Launch on sign in',
         type: 'checkbox',
         checked: launch,
