@@ -1,0 +1,104 @@
+name: Prepare release downloads
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag with an empty draft release
+        required: true
+        type: string
+permissions:
+  contents: read
+env:
+  TAG: ${{ inputs.tag }}
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate release target
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft -q .isDraft)" = true
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+  package:
+    needs: validate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: windows
+          - os: macos-latest
+            platform: mac
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - if: matrix.platform == 'windows'
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - run: npm run build:${{ matrix.platform }}
+      - if: matrix.platform == 'mac'
+        run: |
+          codesign --verify --verbose dist/LimitDeck.app
+          unzip -tq dist/LimitDeck-Mac.zip
+          mkdir output
+          cp dist/LimitDeck-Mac.zip output/
+      - if: matrix.platform == 'windows'
+        run: |
+          unzip -tq dist/LimitDeck-Windows.zip
+          mkdir output
+          cp dist/LimitDeck-Setup.exe dist/LimitDeck-Windows.zip dist/LimitDeck-WiFi.scriptable output/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.platform }}
+          path: output/
+          compression-level: 0
+          retention-days: 3
+  attach:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: downloads
+          merge-multiple: true
+      - name: Assemble source archives and checksums
+        run: |
+          git archive --format=zip --prefix=LimitDeck/ --output=downloads/LimitDeck-Source.zip HEAD
+          git branch release-source HEAD
+          git bundle create downloads/LimitDeck.bundle release-source "refs/tags/$TAG"
+          git bundle verify downloads/LimitDeck.bundle
+          cd downloads
+          sha256sum LimitDeck-* LimitDeck.bundle > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+      - name: Attach files to the draft for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view "$TAG" --json isDraft -q .isDraft)" = true
+          gh release upload "$TAG" downloads/*
