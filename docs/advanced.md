@@ -16,7 +16,7 @@ The Wi-Fi QR option in [the quick start](../README.md) works independently of iC
 
 LimitDeck opens with one plan. The cat sleeps above its meters. Hover over the cat or readings to wake it and see the other plans. Move away to fold them back up. On a touchscreen, tap the cat or plan to toggle and tap outside to close. Select a second plan to put it first. Your browser remembers this choice. In Automatic mode the first connection with readings appears first. If a pinned provider disappears, the widget switches to another available provider. A single plan expands to show its details.
 
-Pet the cat a few times to see it knead with hearts, wave a paw and hop. Tap the ball of yarn or press **Y** to start a chase. When awake, the cat follows the mouse with its eyes. At rest it twitches an ear, flicks its tail and washes a paw. The animations run in the browser and floating window. The iPhone Home Screen widget shows a still cat.
+Pet the cat a few times to see it knead with hearts, wave a paw, hop, sneeze and drop into a play bow. Tap the ball of yarn or press **Y** to start a chase. When awake, the cat follows the mouse with its eyes. At rest it twitches an ear, flicks its tail, washes a paw, yawns and sometimes watches a butterfly. When the first plan has 15% or less left, the cat flattens its ears and sweats. The animations run in the browser and floating window. The iPhone Home Screen widget shows a still cat.
 
 Press **C** or choose **full view** to open the full dashboard. **C** returns to the cat. In pet view use **↑** or **↓** to browse, **Enter** to select, and **Esc** to fold up. The numbers in parentheses show the time until each reset. Enable local reset times in settings if you prefer. The pet respects your device’s reduced motion setting.
 

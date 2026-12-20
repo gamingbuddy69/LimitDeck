@@ -4,6 +4,7 @@
 
 - Fixed the macOS build: `lipo -verify_arch` now gets the helper path before the architecture list.
 - Added a **Cat name** setting. The cat accepts any name up to 32 characters, emoji included.
+- Added five cat animations: sneeze and play bow join the tap tricks; the cat yawns and watches a butterfly at rest; it looks worried when the first plan has 15% or less left.
 
 ## 1.4.1
 

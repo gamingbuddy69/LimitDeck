@@ -295,7 +295,7 @@ const companion = `<svg class="cat" aria-hidden="true" viewBox="0 0 44 21" fill=
     </g>
     <g class="head">
       <use href="#ears" class="ear"/>
-      <use href="#ears" transform="translate(22 0) scale(-1 1)"/>
+      <g transform="translate(22 0) scale(-1 1)"><use href="#ears" class="earR"/></g>
       <path d="M6 7h10v1h2v2h2v2h1v5h-1v1H2v-1H1v-5h1v-2h2V8h2z"/>
       <path fill="#999" d="M9 7h1v2H9zM12 7h1v2h-1z"/>
       <g fill="#000" class="face">
@@ -305,7 +305,11 @@ const companion = `<svg class="cat" aria-hidden="true" viewBox="0 0 44 21" fill=
         <path d="M10 14h2v1h-2z"/>
         <path class="smile" d="M9 15h1v1h2v-1h1v1h-1v1h-2v-1H9z"/>
         <path fill="#888" d="M3 15h3v1H3zM16 15h3v1h-3z"/>
+        <g class="yawnMouth"><path d="M9 15h4v1h1v2H8v-2h1z"/><path fill="#666" d="M10 17h2v1h-2z"/></g>
+        <path class="frown" d="M10 16h2v1h1v1h-1v-1h-2v1H9v-1h1z"/>
       </g>
+      <path class="sweat" fill="#ccc" d="M17 1h1v1h1v2h-3V2h1z"/>
+      <g class="puff"><use href="#spark" x="-3" y="7"/><use href="#spark" x="20" y="7"/><use href="#spark" transform="translate(9 17) scale(.6)"/></g>
     </g>
     <g class="leftPaw"><use href="#paw" x="4" y="17"/><path fill="#999" d="M6 18h1v1H6z"/></g>
     <g class="rightPaw"><use href="#paw" x="13" y="17"/><path fill="#999" d="M15 18h1v1h-1z"/></g>
@@ -338,7 +342,8 @@ const companion = `<svg class="cat" aria-hidden="true" viewBox="0 0 44 21" fill=
     <path fill="#777" d="M20 4h1v1h1v1h-2zM31 4h-1v1h-1v1h2zM24 5h1v2h-1zM27 5h1v2h-1zM24 12h3v1h-3z"/>
     <path fill="#000" d="M27 9h2v2h-2zM33 11h2v1h-2z"/>
   </g>
-</svg><span class="mew" aria-hidden="true">mew!</span>`
+  <g class="butterfly"><path class="wings" d="M0 0h2v1h1v1h1V1h1V0h2v2h-1v1h1v1h-2V3h-1v1H3V3H2v1H0V3h1V2H0z"/></g>
+</svg><span class="mew" aria-hidden="true">mew!</span><span class="say achoo" aria-hidden="true">achoo!</span><span class="say eep" aria-hidden="true">eep…</span>`
 
 const yarn = `<button class="yarn" data-action="yarn" aria-label="Play with yarn (Y)">
   <svg aria-hidden="true" viewBox="0 0 24 13" shape-rendering="crispEdges" fill="currentColor">
@@ -351,7 +356,9 @@ const yarn = `<button class="yarn" data-action="yarn" aria-label="Play with yarn
 </button>`
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-let reactionIndex = 0
+let reactionIndex = 0,
+  idleIndex = 0,
+  wasLow = false
 let reactionTimer, chaseFrame
 function clearTricks() {
   clearTimeout(reactionTimer)
@@ -384,7 +391,14 @@ function react(trick) {
   // Restart even if two taps arrive in the same animation frame.
   void stage.offsetWidth
   stage.dataset.trick = trick
-  reactionTimer = setTimeout(clearTricks, trick === 'wash' ? 2050 : 1450)
+  reactionTimer = setTimeout(clearTricks, durations[trick] ?? 1450)
+}
+const durations = { wash: 2050, yawn: 2450, sneeze: 1850, flutter: 3650, worry: 2650, bow: 1950 }
+// Tricks that play by themselves; hovering or reduced motion stops them.
+const idleTricks = ['wash', 'yawn', 'flutter']
+function lowOnUsage() {
+  const id = featured()
+  return !!id && meters(data()[id] || {}).some(({ win }) => (level(win) ?? 100) <= 15)
 }
 
 function playYarn() {
@@ -556,7 +570,7 @@ function petBox() {
 function reveal(open) {
   clearTimeout(leaveTimer)
   if (!compact || !sample || modal.open) return
-  if (open && query('.catStage')?.dataset.trick === 'wash') clearTricks()
+  if (open && idleTricks.includes(query('.catStage')?.dataset.trick)) clearTricks()
   expanded = open
   panel.classList.toggle('awake', open)
   query('#others').inert = !open
@@ -1015,6 +1029,10 @@ async function refresh(user = false, rescan = user) {
   } finally {
     busy = false
     if (sample) render()
+    // Fret once when the first plan drops to 15% or less.
+    const low = !!sample && lowOnUsage()
+    if (low && !wasLow && compact && !reduced.matches && !query('.catStage')?.dataset.trick) react('worry')
+    wasLow = low
   }
 }
 async function float() {
@@ -1125,7 +1143,7 @@ document.addEventListener('click', (e) => {
     case 'cat':
       if (expanded) dismiss()
       else reveal(true)
-      react(['purr', 'wave', 'hop'][reactionIndex++ % 3])
+      react(['purr', 'wave', 'hop', 'sneeze', 'bow'][reactionIndex++ % 5])
       break
     case 'reveal':
     case 'more':
@@ -1209,10 +1227,14 @@ setInterval(() => {
 setInterval(() => {
   if (!compact || !sample || modal.open || expanded || document.hidden || reduced.matches) return
   const stage = query('.catStage')
-  if (stage && !stage.dataset.trick) react('wash')
+  if (!stage || stage.dataset.trick) return
+  // The butterfly visits once per round; a low first plan makes the cat fret between naps.
+  const round = lowOnUsage() ? ['worry', 'wash', 'worry', 'yawn'] : ['wash', 'yawn', 'wash', 'flutter', 'yawn', 'wash']
+  react(round[idleIndex++ % round.length])
 }, 17500)
 reduced.addEventListener('change', () => {
-  if (reduced.matches && query('.catStage:is([data-trick="chase"],[data-trick="wash"])')) clearTricks()
+  const trick = query('.catStage')?.dataset.trick
+  if (reduced.matches && ['chase', 'worry', ...idleTricks].includes(trick)) clearTricks()
 })
 schedule()
 refresh()
