@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.1
+
+- Fixed macOS packaging by combining the Intel and Apple silicon Node runtimes in a universal executable. The build verifies the signed bundle before packaging.
+- Added a GitHub Actions workflow that builds desktop downloads from a tagged commit, checks the archives and prepares a release with checksums.
+
 ## 1.4.0
 
 - Added the Windows tray app with a current-user installer, a portable build, optional startup at sign-in and explicit Quit.

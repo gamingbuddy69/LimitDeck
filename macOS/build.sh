@@ -46,19 +46,15 @@ fetch_node() {
 fetch_node arm64 3c50870c74752340f1413be9b5005f1b1d71dbbe8e1a890a9425568614a75b5b
 fetch_node x64 c31d8e8e0312aa534472f9bbc08745cc00df11ec32038a29a52c34a486478741
 
-# Keep each official Node executable byte-for-byte intact, including its
-# upstream signature. A small dispatcher selects the matching native runtime.
-cp -p "$TMP/arm64/bin/node" "$HELPERS/node-arm64"
-cp -p "$TMP/x64/bin/node" "$HELPERS/node-x64"
-cat > "$HELPERS/node" <<'EOF'
-#!/bin/sh
-case "$(/usr/bin/uname -m)" in
-  arm64) exec "$(dirname "$0")/node-arm64" "$@" ;;
-  x86_64) exec "$(dirname "$0")/node-x64" "$@" ;;
-  *) echo "LimitDeck: unsupported Mac architecture" >&2; exit 126 ;;
-esac
-EOF
+# Helpers must contain signed executable code. Merge the official architecture
+# slices into a universal binary so macOS selects the right one at launch.
+xcrun lipo -create "$TMP/arm64/bin/node" "$TMP/x64/bin/node" -output "$HELPERS/node"
 chmod 755 "$HELPERS/node"
+xcrun lipo -verify_arch arm64 x86_64 "$HELPERS/node"
+if ! codesign --verify --all-architectures "$HELPERS/node"; then
+  codesign --force --sign - "$HELPERS/node"
+fi
+codesign --verify --all-architectures "$HELPERS/node"
 
 cp "$TMP/arm64/LICENSE" "$RESOURCES/licenses/node.txt"
 cp -R "$ROOT/public" "$RESOURCES/public"
@@ -68,8 +64,7 @@ cp -R "$ROOT/mobile" "$RESOURCES/mobile"
 cp "$ROOT/LICENSE" "$RESOURCES/LICENSE"
 while IFS= read -r -d '' file; do cp "$file" "$RESOURCES/"; done < <(find "$ROOT" -maxdepth 1 -type f -name '*.mjs' ! -name 'tests*.mjs' -print0)
 
-# Signing the outer app without --deep leaves both upstream Node signatures
-# intact while giving this locally built app an ad-hoc signature.
 codesign --force --sign - "$APP"
+codesign --verify --deep --strict "$APP"
 (cd "$DIST" && ditto -c -k --sequesterRsrc --keepParent LimitDeck.app LimitDeck-Mac.zip)
 echo "Built $DIST/LimitDeck-Mac.zip"
