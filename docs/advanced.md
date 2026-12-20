@@ -23,7 +23,7 @@ Press **C** or choose **full view** to open the full dashboard. **C** returns to
 ## Browser version on Mac or Windows
 
 1. Install [Node.js](https://nodejs.org/) 22.13 or newer. Extract the whole ZIP into a permanent folder. Keep the files together.
-2. Open **Start on Mac.command** or **Start on Windows.cmd**. If your system blocks a downloaded launcher, open Terminal or PowerShell in the extracted folder and run the command below. Leave the window open. Stop with Control+C.
+2. Open **Start on Mac.command** or **Start on Windows.cmd**. On Windows the launcher opens the tray widget instead; the first start downloads Electron once. If your system blocks a downloaded launcher, open Terminal or PowerShell in the extracted folder and run the command below. Leave the window open. Stop with Control+C.
 
    ```sh
    npm ci

@@ -11,6 +11,10 @@ if not exist generated\qr.cjs (
   call npm ci || exit /b 1
   call npm run build:phone || exit /b 1
 )
+echo Starting the LimitDeck widget. The first start downloads Electron (about 100 MB).
+call npx --yes electron@45.8.2 .
+if not errorlevel 1 exit /b 0
+echo The widget could not start. Opening the browser dashboard instead.
 start "" /b cmd /c "timeout /t 2 >nul & start http://127.0.0.1:4731"
 node --env-file-if-exists=.env server.mjs
 pause

@@ -61,7 +61,7 @@ npm ci
 npm start
 ```
 
-Open [the local dashboard](http://127.0.0.1:4731). Chrome and Edge can float the pet above other windows. The browser version supports CLI discovery, usage text import and Wi-Fi pairing. Embedded sign-in windows are available in the desktop apps.
+On Windows, **Start on Windows.cmd** (or `npm run widget`) opens the tray widget. `npm start` still serves the browser dashboard at [the local dashboard](http://127.0.0.1:4731) on any system. Chrome and Edge can float the pet above other windows. The browser version supports CLI discovery, usage text import and Wi-Fi pairing. Embedded sign-in windows are available in the desktop apps.
 
 | Command | Purpose |
 | --- | --- |
