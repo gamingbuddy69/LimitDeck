@@ -86,8 +86,17 @@ if (bridge) document.documentElement.classList.add('desktop')
 const floating = location.search.includes('floating')
 if (floating) document.documentElement.classList.add('floating')
 const prefs = read('prefs', { interval: 5, clock: false })
-const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
-const cleanCatName = (s) => [...String(s ?? '').replace(/\s+/g, ' ').trim()].slice(0, 32).join('').trim()
+const escapeHtml = (s) =>
+  String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+const cleanCatName = (s) =>
+  [
+    ...String(s ?? '')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  ]
+    .slice(0, 32)
+    .join('')
+    .trim()
 let compact = floating || !location.search.includes('overview'),
   tab = 0,
   filter = 'all',
@@ -156,8 +165,7 @@ function remaining(ms) {
   if (!ms) return '—'
   const m = Math.ceil((ms - Date.now()) / 60000)
   if (m <= 0) return 'Due'
-  if (prefs.clock)
-    return m > 1440 ? new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' }) : time(ms)
+  if (prefs.clock) return m > 1440 ? new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' }) : time(ms)
   if (m >= 1440) return Math.floor(m / 1440) + 'd ' + Math.floor((m % 1440) / 60) + 'h'
   return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm'
 }
@@ -190,13 +198,13 @@ function brand(id, badge = true, items = data()) {
 function level(win) {
   return win && !(win.reset && win.reset <= Date.now()) ? win.left : null
 }
+const meterData = (id, j, n, reset, text) =>
+  `data-meter="${id}-${j}" data-level="${n ?? ''}" data-reset="${reset ?? ''}" ${text ? 'data-coins' : ''}`
 function track(n) {
   return `<span class="track" aria-hidden="true">[<span class="bar"><span class="fill" style="width:${n ?? 0}%"></span></span>]</span>`
 }
 const manualCount = (item) =>
-  item?.count != null && new Date(item.updated).toDateString() === new Date().toDateString()
-    ? item.count
-    : null
+  item?.count != null && new Date(item.updated).toDateString() === new Date().toDateString() ? item.count : null
 function overview(id) {
   const item = data()[id] || {},
     count = manualCount(item) ?? item.sessions?.length
@@ -215,7 +223,7 @@ function overview(id) {
             .map(({ win, label, text }, j) => {
               const n = level(win),
                 reset = win?.reset
-              return `<button class="meter ${n != null && n <= 15 ? 'low' : ''}" data-detail="${id}" title="${reset ? 'Resets ' + date(reset) : 'Open details'}">
+              return `<button class="meter ${n != null && n <= 15 ? 'low' : ''}" ${meterData(id, j, n, reset, text)} data-detail="${id}" title="${reset ? 'Resets ' + date(reset) : 'Open details'}">
         <span class="name">${label}<span class="suffix">${j && !['Budget', 'Balance'].includes(label) ? ' limit' : ''}</span>:</span>${text ? '<span class="track"></span>' : track(n)}
         <span class="pct">${reading(n, text)}</span>
         <span class="times">${reset ? (reset <= Date.now() ? '(update due)' : `(<span class="prefix">resets${prefs.clock ? '' : ' in'} </span>${remaining(reset)})`) : ''}</span>
@@ -309,7 +317,8 @@ function connections() {
     <div class="spread note">${preview ? '<a class="basic" href="LimitDeck.zip" download>Download ZIP</a>' : `<button class="basic primary" data-action="connect-all" ${busy ? 'disabled' : ''} title="Find every AI tool on this computer and connect it">${busy ? 'Connecting…' : 'Connect all'}</button>`}<button class="basic" data-action="toggle">${demo ? 'Use my data' : 'View demo'}</button></div>`
 }
 function emptyState() {
-  if (checking.length && !demo) return '<div class="discover"><h2>Looking for your AI tools…</h2><p>This takes a few seconds.</p></div>'
+  if (checking.length && !demo)
+    return '<div class="discover"><h2>Sniffing out your AI tools…</h2><p>This takes a few seconds.</p><p class="steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></p></div>'
   return `<div class="discover"><h2>${preview ? 'Preview mode' : 'No providers detected'}</h2>
   <p>${preview ? 'Run LimitDeck on your computer to find your plans.' : remote ? 'Sign in to a provider on the host computer.' : bridge ? 'Choose Connections to sign in to your providers.' : 'Sign in to an AI tool on this computer, such as Claude Code, Codex, OpenCode, Gemini CLI, GitHub Copilot or Cursor, then choose Connect all.'}</p>
   ${phone || pairing ? '<button class="basic" data-action="devices">iPhone widget</button> ' : ''}<button class="basic" data-action="mode">Connections ${icon('arrow-right')}</button>
@@ -408,6 +417,14 @@ const yarn = `<button class="yarn" data-action="yarn" aria-label="Play with yarn
   </svg>
 </button>`
 
+const treat = `<button class="treat" data-action="treat" aria-label="Give the cat a treat (T)">
+  <svg aria-hidden="true" viewBox="0 0 14 8" shape-rendering="crispEdges" fill="currentColor">
+    <path d="M3 1h5v1h2v1h1v2h-1v1H8v1H3V6H2V5H1V3h1V2h1zM11 3h1V2h1V1h1v6h-1V6h-1V5h-1z"/>
+    <path fill="#111" d="M3 3h1v1H3z"/><path fill="#777" d="M6 3h1v2H6zM8 3h1v2H8z"/>
+  </svg>
+</button>`
+const bubble = '<span class="bubble" aria-hidden="true" hidden><span></span><span class="rest"></span></span>'
+
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 let reactionIndex = 0,
   idleIndex = 0,
@@ -424,7 +441,7 @@ function clearTricks() {
 
 // Only the eye dots move, one pixel at a time.
 panel.addEventListener('pointermove', (e) => {
-  if (!expanded || reduced.matches || e.pointerType !== 'mouse') return
+  if (!panel.classList.contains('awake') || reduced.matches || e.pointerType !== 'mouse') return
   const cat = query('.cat')
   if (!cat) return
   const rect = cat.getBoundingClientRect()
@@ -446,7 +463,7 @@ function react(trick) {
   stage.dataset.trick = trick
   reactionTimer = setTimeout(clearTricks, durations[trick] ?? 1450)
 }
-const durations = { wash: 2050, yawn: 2450, sneeze: 1850, flutter: 3650, worry: 2650, bow: 1950 }
+const durations = { wash: 2050, yawn: 2450, sneeze: 1850, flutter: 3650, worry: 2650, bow: 1950, nom: 2300 }
 // Tricks that play by themselves; hovering or reduced motion stops them.
 const idleTricks = ['wash', 'yawn', 'flutter']
 function lowOnUsage() {
@@ -455,7 +472,9 @@ function lowOnUsage() {
 }
 
 function playYarn() {
+  addLove()
   if (reduced.matches) return react('purr')
+  say(pick(['mine!', 'got it!', 'again, again!']))
   clearTricks()
   const stage = query('.catStage')
   if (!stage) return
@@ -495,8 +514,7 @@ function playYarn() {
     } else if (t < 1.75) {
       const f = t - 0.75
       yarnX = travel * f * (2 - f)
-      bounce =
-        pixel * (f < 0.5 ? 9 * arc(2 * f) : f < 0.75 ? 4 * arc((f - 0.5) * 4) : 1.5 * arc((f - 0.75) * 4))
+      bounce = pixel * (f < 0.5 ? 9 * arc(2 * f) : f < 0.75 ? 4 * arc((f - 0.5) * 4) : 1.5 * arc((f - 0.75) * 4))
       const follow = unit((f - 0.12) / 0.8)
       catX = contact + travel * follow
       lift = 1.7 * pixel * arc((follow * 3) % 1)
@@ -539,9 +557,9 @@ function planBlock(id, primary = false) {
   const rows = meters(item)
   const usage = rows.length
     ? rows
-        .map(({ win: w, label, text }) => {
+        .map(({ win: w, label, text }, j) => {
           const n = level(w)
-          return `<span class="petMeter ${n != null && n <= 15 ? 'low' : ''}">
+          return `<span class="petMeter ${n != null && n <= 15 ? 'low' : ''}" ${meterData(id, j, n, w?.reset, text)}>
       <span class="name">${label === '5h limit' ? '5h' : label}:</span>${text ? '<span class="track"></span>' : track(n)}
       <span class="pct">${reading(n, text)}</span>
       <span class="times">${w?.reset ? '(' + remaining(w.reset) + ')' : ''}</span>
@@ -563,19 +581,225 @@ function planBlock(id, primary = false) {
       ${usage}
     </button>`
 }
+// ---- A companion, not only a gauge: it talks, likes to be stroked and fed, and shares the full view. ----
+const pick = (list) => list[Math.floor(Math.random() * list.length)]
+let typing, hush
+function say(text, ms = 2600) {
+  const box = query('.bubble')
+  if (prefs.quiet || !box) return
+  clearInterval(typing)
+  clearTimeout(hush)
+  const [shown, rest] = box.children
+  const chars = [...text]
+  // The hidden rest keeps the bubble at its final size while the text types itself.
+  const step = (i) => {
+    shown.textContent = chars.slice(0, i).join('')
+    rest.textContent = chars.slice(i).join('')
+  }
+  let i = reduced.matches ? chars.length : 1
+  step(i)
+  box.hidden = true
+  void box.offsetWidth
+  box.hidden = false
+  typing = setInterval(() => (i < chars.length ? step(++i) : clearInterval(typing)), 26)
+  hush = setTimeout(() => (box.hidden = true), ms + chars.length * 26)
+}
+function greet() {
+  const hour = new Date().getHours()
+  const hello = hour < 5 ? 'still awake?' : hour < 12 ? 'good morning!' : hour < 18 ? 'hi there!' : 'good evening!'
+  const name = cleanCatName(prefs.catName)
+  say(name ? `${hello} I’m ${name}` : hello)
+}
+function aboutMeter({ level: n, reset, coins }) {
+  if (coins != null) return pick(['shiny coins!', 'treat money!'])
+  if (n === '') return 'no number yet…'
+  const back = Number(reset) > Date.now() ? ` back ${prefs.clock ? 'at' : 'in'} ${remaining(Number(reset))}` : ''
+  if (n <= 0) return 'all gone. nap time!' + back
+  if (n <= 15) return pick(['almost empty!', 'go easy…']) + back
+  if (n < 40) return pick(['small bites now.', 'save me some.']) + back
+  return n < 70 ? pick(['doing fine!', 'half a bowl. nice']) : pick(['so much left!', 'full bowl! zoom!'])
+}
+// Hearts fill when you play and fade slowly, one every three hours.
+let lovedAt = 0
+function love() {
+  const { n = 2, at = Date.now() } = read('love', {})
+  return Math.min(5, Math.max(0, n - Math.floor((Date.now() - at) / 10800000)))
+}
+const heartRow = () =>
+  [0, 1, 2, 3, 4]
+    .map((i) => `<svg viewBox="0 0 7 6" ${i < love() ? 'class="on"' : ''}><use href="#heart"/></svg>`)
+    .join('')
+const heartTitle = () =>
+  `${cleanCatName(prefs.catName) || 'Your cat'} feels loved: ${love()} of 5. Stroke, feed or play.`
+function addLove() {
+  if (Date.now() - lovedAt < 3000) return
+  lovedAt = Date.now()
+  const n = Math.min(5, love() + 1)
+  save('love', { n, at: Date.now() })
+  const row = query('.hearts')
+  if (!row) return
+  row.innerHTML = heartRow()
+  row.title = heartTitle()
+  row.setAttribute('aria-label', heartTitle())
+  row.children[n - 1].classList.add('new')
+}
+const shapes = {
+  heart: ['0 0 7 6', 'M1 0h2v1h1V0h2v1h1v2H6v1H5v1H4v1H3V5H2V4H1V3H0V1h1z'],
+  spark: ['0 0 5 5', 'M2 0h1v2h2v1H3v2H2V3H0V2h2z'],
+  crumb: ['0 0 2 2', 'M0 0h2v2H0z'],
+}
+const layer = document.createElement('div')
+layer.id = 'fx'
+layer.setAttribute('aria-hidden', 'true')
+document.body.append(layer)
+function puff(x, y, shape, count = 1, size = 14, spread = 26) {
+  if (reduced.matches || layer.childElementCount > 40) return
+  for (let i = 0; i < count; i++) {
+    const [box, path] = shapes[shape]
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    svg.setAttribute('viewBox', box)
+    svg.innerHTML = `<path d="${path}"/>`
+    svg.style.cssText = `left:${Math.round(x - size / 2)}px;top:${Math.round(y - size / 2)}px;width:${size}px;height:${size}px`
+    layer.append(svg)
+    const angle = count === 1 ? -Math.PI / 2 + (Math.random() - 0.5) : (i / count) * 2 * Math.PI + Math.random() * 0.5
+    const to = `translate(${Math.round(Math.cos(angle) * spread)}px, ${Math.round(Math.sin(angle) * spread)}px)`
+    svg.animate(
+      [
+        { transform: 'none', opacity: 1 },
+        { transform: to, opacity: 1, offset: 0.7 },
+        { transform: to, opacity: 0 },
+      ],
+      { duration: count === 1 ? 900 : 480, easing: 'steps(9)' },
+    ).onfinish = () => svg.remove()
+  }
+}
+function catCenter() {
+  const box = query('.cat')?.getBoundingClientRect()
+  return box && [box.left + box.width * 0.27, box.top + box.height * 0.5]
+}
+function party(name) {
+  react('hop')
+  say(`yay! ${name} is here!`, 3600)
+  addLove()
+  const at = catCenter()
+  if (at) puff(...at, 'spark', 10, 15, 58)
+}
+let eating = false
+function feed() {
+  const stage = query('.catStage')
+  const fish = query('.treat svg')
+  if (!fish || eating || stage.dataset.trick === 'chase') return
+  addLove()
+  react('nom')
+  if (reduced.matches) return say('nom nom!')
+  eating = true
+  const from = fish.getBoundingClientRect()
+  const cat = query('.cat').getBoundingClientRect()
+  const dx = cat.left + (cat.width * 11) / 44 - from.left - from.width / 2
+  const dy = cat.top + (cat.height * 16) / 21 - from.top - from.height / 2
+  // The toss is an arc on the pixel grid; the fish shrinks into the open mouth.
+  const frames = Array.from({ length: 11 }, (_, i) => {
+    const t = i / 10
+    return {
+      transform: `translate(${Math.round(dx * t)}px, ${Math.round(dy * t - 104 * t * (1 - t))}px) rotate(${-30 * i}deg) scale(${t > 0.85 ? 0.6 : 1})`,
+    }
+  })
+  fish.animate(frames, { duration: 560, easing: 'steps(1)', fill: 'forwards' }).onfinish = (done) => {
+    fish.style.visibility = 'hidden'
+    done.target.cancel()
+    say(pick(['nom nom nom', 'yum! fish!', 'best day ever']))
+    const mouth = [cat.left + (cat.width * 11) / 44, cat.top + (cat.height * 17) / 21]
+    puff(...mouth, 'crumb', 5, 4, 18)
+    setTimeout(() => puff(...mouth, 'crumb', 4, 4, 15), 420)
+    setTimeout(() => {
+      eating = false
+      fish.style.visibility = ''
+      fish.animate(
+        [
+          { transform: 'translateY(8px)', opacity: 0 },
+          { transform: 'none', opacity: 1 },
+        ],
+        { duration: 300, easing: 'steps(3)' },
+      )
+    }, 1900)
+  }
+}
+// Move the mouse over the fur to stroke the cat. Hearts rise from under the pointer.
+let rubbed = 0,
+  strokes = 0,
+  doze
+panel.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse') return
+  if (!compact && sample) {
+    panel.classList.add('awake')
+    clearTimeout(doze)
+    doze = setTimeout(() => !compact && panel.classList.remove('awake'), 12000)
+  }
+  if (!e.target.closest('.perch')) return
+  rubbed += Math.abs(e.movementX) + Math.abs(e.movementY)
+  if (rubbed < 55) return
+  rubbed = 0
+  puff(e.clientX, e.clientY - 8, 'heart', 1, 14, 30)
+  if (++strokes % 4) return
+  const trick = query('.catStage').dataset.trick
+  if (!['purr', 'chase', 'nom'].includes(trick)) react('purr')
+  addLove()
+  say(pick(['purrrr…', 'more, please', 'right there!', 'you are my favorite']))
+})
+let talkedAbout, talk
+panel.addEventListener('pointerover', (e) => {
+  if (e.pointerType !== 'mouse') return
+  const row = e.target.closest('[data-meter]')
+  if (row?.dataset.meter === talkedAbout) return
+  clearTimeout(talk)
+  talkedAbout = row?.dataset.meter
+  if (row) talk = setTimeout(() => say(aboutMeter(row.dataset)), 160)
+})
+// Fill a bar from its last value, one block at a time.
+const levels = new Map()
+function fillMeters() {
+  for (const row of panel.querySelectorAll('[data-meter]')) {
+    const { meter, level: text } = row.dataset
+    if (text === '') continue
+    const n = Number(text)
+    const before = levels.get(meter)
+    if (before === n) continue
+    levels.set(meter, n)
+    if (before != null && n - before >= 40) say(`${providers[meter.split('-')[0]].name} is full again!`)
+    if (!reduced.matches)
+      row
+        .querySelector('.fill')
+        ?.animate([{ width: (before ?? 0) + '%' }, { width: n + '%' }], { duration: 640, easing: 'steps(16)' })
+  }
+}
+// The first complete check sets the known tools. A tool that connects later gets a welcome.
+let friends = null
+function welcome() {
+  const now = activeIds()
+  const added = friends && !demo ? now.filter((id) => !friends.has(id)) : []
+  if (!friends) setTimeout(greet, 500)
+  friends = new Set(now)
+  if (added.length) party(added.map((id) => providers[id].name).join(' & '))
+}
+document.addEventListener('pointerdown', (e) => {
+  if (e.target.closest('button:not(.perch, .petPlan, :disabled)')) puff(e.clientX, e.clientY, 'spark', 5, 8, 20)
+})
+
 // Applied as DOM attributes, so the name needs no HTML escaping here.
 function nameCat(perch) {
   const name = cleanCatName(prefs.catName)
-  perch.setAttribute('aria-label', `Pet ${name || 'the cat'} and toggle other plans`)
+  perch.setAttribute('aria-label', `Pet ${name || 'the cat'}${compact ? ' and toggle other plans' : ''}`)
   if (name) perch.title = name
   else perch.removeAttribute('title')
 }
 function catStage() {
   return `<div class="catStage">
       <button class="perch" data-action="cat" aria-controls="others" aria-expanded="${expanded}">${companion}</button>
-      ${yarn}
+      ${yarn}${treat}${bubble}
     </div>`
 }
+const miniStage = () =>
+  `<div class="catStage mini"><button class="perch" data-action="cat">${companion}</button>${bubble}</div>`
 function moreLabel(open) {
   const n = activeIds().length - 1
   if (n > 0 && data().go?.links?.length && !data().go.connected && !data().go.windows)
@@ -592,6 +816,7 @@ function petBox() {
     ${planBlock(first, true)}
     <div class="petControls">
       <button data-action="more" aria-controls="others" aria-expanded="${expanded}"><span class="caret" aria-hidden="true">⌄</span><span id="moreLabel">${moreLabel(expanded)}</span></button>
+      <span class="hearts" role="img" aria-label="${escapeHtml(heartTitle())}" title="${escapeHtml(heartTitle())}">${heartRow()}</span>
       ${!bridge && !floating && window.documentPictureInPicture ? command('float', 'f', 'float', 'Float above other apps') : ''}
       ${phone || pairing ? '<button data-action="devices">iPhone</button>' : ''}
       ${command('compact', 'c', 'full view')}
@@ -628,15 +853,12 @@ function reveal(open) {
   panel.classList.toggle('awake', open)
   query('#others').inert = !open
   if (query('#moreLabel')) query('#moreLabel').textContent = moreLabel(open)
-  panel
-    .querySelectorAll('[aria-controls="others"]')
-    .forEach((el) => el.setAttribute('aria-expanded', String(open)))
+  panel.querySelectorAll('[aria-controls="others"]').forEach((el) => el.setAttribute('aria-expanded', String(open)))
 }
 function dismiss() {
   if (!compact) return
   suppressHover = hoverArea.matches(':hover')
-  if (query('#others')?.contains(document.activeElement))
-    query('[data-action=more]')?.focus({ preventScroll: true })
+  if (query('#others')?.contains(document.activeElement)) query('[data-action=more]')?.focus({ preventScroll: true })
   reveal(false)
 }
 const hoverArea = floating ? document.body : panel
@@ -671,7 +893,8 @@ function render() {
     ? ['action', 'tab', 'filter', 'session', 'plan'].find((k) => focused.dataset[k])
     : null
   const scroll = query('.scroll')?.scrollTop || 0
-  panel.className = compact ? (expanded ? 'compact awake' : 'compact') : ''
+  const awake = compact ? expanded : panel.matches('.full.awake')
+  panel.className = (compact ? 'compact' : 'full') + (awake ? ' awake' : '')
   const mode = demo ? 'demo data' : 'my data'
   const controls = [
     command('tabs', '←/→', 'tabs', 'Switch tabs'),
@@ -687,9 +910,8 @@ function render() {
       box.outerHTML = petBox()
       query('.perch').setAttribute('aria-expanded', String(expanded))
     } else panel.innerHTML = catStage() + petBox()
-    nameCat(query('.perch'))
   } else {
-    panel.innerHTML = `<header>
+    const page = `<header>
       <h1><span aria-hidden="true">&gt;_</span> Session status</h1>
       <button class="mode" data-action="mode" title="Manage connections">[${mode}]</button>
     </header>
@@ -698,7 +920,12 @@ function render() {
     </nav>
     <div id="view">${tab === 0 ? overviewPage() : tab === 1 ? sessions() : connections()}</div>
     <footer>${controls.join('<span aria-hidden="true">·</span>')}</footer>`
+    const box = query('#page')
+    if (box) box.innerHTML = page
+    else panel.innerHTML = `<div id="page">${page}</div>` + miniStage()
   }
+  nameCat(query('.perch'))
+  fillMeters()
   if (query('.scroll')) query('.scroll').scrollTop = scroll
   if (focusKey) query(`[data-${focusKey}="${focused.dataset[focusKey]}"]`)?.focus({ preventScroll: true })
 }
@@ -714,6 +941,7 @@ function settings() {
       .map((id) => `<option value="${id}" ${preferred === id ? 'selected' : ''}>${nameOf(id)}</option>`)
       .join('')}</select></label>
     <label class="spread">Cat name<input id="catName" type="text" maxlength="64" placeholder="Name your cat" value="${escapeHtml(cleanCatName(prefs.catName))}"></label>
+    <label class="spread"><span>Cat talks<small>Small speech bubbles about your plans.</small></span><input id="catTalks" type="checkbox" ${prefs.quiet ? '' : 'checked'}></label>
     <label class="spread">Check for updates<select id="interval">${[1, 5, 15, 0].map((n) => `<option value="${n}" ${prefs.interval === n ? 'selected' : ''}>${n ? 'Every ' + n + ' min' : 'Manually'}</option>`).join('')}</select></label>
     <label class="spread"><span>Show reset times<small>Use local dates and times instead of countdowns.</small></span><input id="clock" type="checkbox" ${prefs.clock ? 'checked' : ''}></label>
     <label class="spread"><span>Demo data<small>Keep sample readings separate from your plans.</small></span><input id="demo" type="checkbox" ${demo ? 'checked' : ''}></label>
@@ -804,8 +1032,7 @@ async function changeWifi(enable, button) {
     pairing = state
     if (button.isConnected && modal.open) wifiDialog(qr)
   } catch {
-    if (button.isConnected && modal.open)
-      wifiDialog('', 'Check the selected network and port 4732, then retry.')
+    if (button.isConnected && modal.open) wifiDialog('', 'Check the selected network and port 4732, then retry.')
   }
 }
 function devices() {
@@ -822,10 +1049,8 @@ function devices() {
 function claudeAction(item) {
   if (item?.setup === 'custom')
     return '<p>Your custom Claude status line is unchanged. See README.md to integrate it.</p>'
-  if (item?.setup === 'available')
-    return '<button class="basic primary" data-action="install">Enable usage</button>'
-  if (item?.setup === 'enabled')
-    return '<button class="basic" data-action="remove">Remove status line</button>'
+  if (item?.setup === 'available') return '<button class="basic primary" data-action="install">Enable usage</button>'
+  if (item?.setup === 'enabled') return '<button class="basic" data-action="remove">Remove status line</button>'
   return '<p>Check Claude settings on the host.</p>'
 }
 // One click for everything that can be connected from here; the rest is found on the next scan.
@@ -1001,8 +1226,7 @@ async function saveKey(key) {
   await refresh(false, true)
   detail('deepseek')
 }
-const localTime = (t) =>
-  t ? new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''
+const localTime = (t) => (t ? new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '')
 function edit(id) {
   const item = personal[id]
   dialog(
@@ -1064,13 +1288,7 @@ async function manual(id, windows, count = null, source = 'Manual', tier = 0, qu
     }
     await refresh()
     if (!quiet)
-      toast(
-        windows
-          ? source === 'Usage page'
-            ? providers[id].name + ' synced'
-            : 'Readings saved'
-          : 'Reading removed',
-      )
+      toast(windows ? (source === 'Usage page' ? providers[id].name + ' synced' : 'Readings saved') : 'Reading removed')
   } catch {
     dialog('Couldn’t save', '<p>Check the connection to your local server.</p>')
   }
@@ -1086,8 +1304,7 @@ function schedule() {
 let lastScan = 0
 window.addEventListener('focus', () => {
   // Each check starts several command-line tools, so a click on the widget must not repeat it.
-  if (sample && !remote && !preview && !demo && prefs.interval && Date.now() - lastScan > 60000)
-    refresh(false, true)
+  if (sample && !remote && !preview && !demo && prefs.interval && Date.now() - lastScan > 60000) refresh(false, true)
 })
 let running = null,
   signInTimer
@@ -1171,6 +1388,7 @@ async function scan(user, rescan) {
     if (signingIn) signInTimer = setTimeout(() => refresh(), 1500)
     if (sample) render()
     // Fret once when the first plan drops to 15% or less.
+    if (sample) welcome()
     const low = !!sample && lowOnUsage()
     if (low && !wasLow && compact && !reduced.matches && !query('.catStage')?.dataset.trick) react('worry')
     wasLow = low
@@ -1250,6 +1468,7 @@ document.addEventListener('click', (e) => {
       saveKey(null)
       break
     case 'refresh':
+      say(pick(['let me look…', 'sniff sniff…']), 1400)
       refresh(true)
       break
     case 'settings':
@@ -1291,12 +1510,16 @@ document.addEventListener('click', (e) => {
       tab = 0
       render()
       break
+    case 'treat':
+      feed()
+      break
     case 'yarn':
       playYarn()
       break
     case 'cat':
       if (expanded) dismiss()
       else reveal(true)
+      addLove()
       react(['purr', 'wave', 'hop', 'sneeze', 'bow'][reactionIndex++ % 5])
       break
     case 'reveal':
@@ -1307,6 +1530,7 @@ document.addEventListener('click', (e) => {
     case 'compact':
       expanded = false
       compact = !compact
+      levels.clear()
       suppressHover = panel.matches(':hover')
       render()
       break
@@ -1314,6 +1538,7 @@ document.addEventListener('click', (e) => {
       preferred = query('#featured').value
       save('featuredPlan', preferred)
       prefs.catName = cleanCatName(query('#catName').value)
+      prefs.quiet = !query('#catTalks').checked
       prefs.clock = query('#clock').checked
       prefs.interval = Number(query('#interval').value)
       save('prefs', prefs)
@@ -1334,6 +1559,10 @@ document.addEventListener('keydown', (e) => {
   if (modal.open || e.metaKey || e.ctrlKey || e.altKey || e.repeat || !sample) return
   if (compact && e.key.toLowerCase() === 'y') {
     playYarn()
+    return
+  }
+  if (compact && e.key.toLowerCase() === 't') {
+    feed()
     return
   }
   if (compact && e.key === 'Escape') {
@@ -1379,7 +1608,7 @@ setInterval(() => {
   } else render()
 }, 30000)
 setInterval(() => {
-  if (!compact || !sample || modal.open || expanded || document.hidden || reduced.matches) return
+  if (!sample || modal.open || panel.matches('.awake') || document.hidden || reduced.matches) return
   const stage = query('.catStage')
   if (!stage || stage.dataset.trick) return
   // The butterfly visits once per round; a low first plan makes the cat fret between naps.

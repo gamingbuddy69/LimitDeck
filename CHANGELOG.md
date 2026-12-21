@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The cat now talks in small pixel speech bubbles: it greets you, comments on the bar you point at and welcomes each new tool. Turn this off with **Settings → Cat talks**.
+- Stroke the cat with the mouse for hearts, or give it a fish (**T**). A row of hearts shows how loved it feels.
+- The cat also naps on the edge of the full view. It wakes when you move and reacts to a tap.
+- Usage bars fill one block at a time, a paw marks the bar you point at, and buttons, tabs and switches have pixel details. All of this respects reduced motion.
 - **Sign in with browser** connects Claude and ChatGPT with one click in your normal browser.
 - Claude now works with only the Claude desktop app: LimitDeck finds the Claude Code copy inside it on Windows and reads plan usage from Claude Code itself. The terminal status line is now a fallback.
 - Fixed OpenCode detection. Current OpenCode versions have no JSON sign-in list, so LimitDeck reads the sign-in file and uses the saved Go key.
