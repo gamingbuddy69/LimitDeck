@@ -64,7 +64,9 @@ Install the [Codex CLI](https://developers.openai.com/codex/cli/), run `codex lo
 
 ### Claude through Claude Code
 
-Sign in with `claude auth login`. LimitDeck reads the subscription type from [Claude Code](https://code.claude.com/docs/en/cli-reference) using `claude auth status`. Pro, Max and other known tiers appear when reported. Select **Connections → Claude → Enable usage** once on the host. Alternatively, run this command in the LimitDeck folder.
+Choose **Connections → Claude → Sign in with browser**, or run `claude auth login`. On Windows and Mac, LimitDeck also finds the Claude Code copy that the Claude desktop app installs when you open its **Code** tab. LimitDeck reads the subscription type from [Claude Code](https://code.claude.com/docs/en/cli-reference) using `claude auth status`. Pro, Max and other known tiers appear when reported. It then runs `claude -p "/usage"` at most once every two minutes. Claude Code answers this command itself, without a model request, and no session file is kept.
+
+**Fallback for versions that do not print plan usage.** LimitDeck turns on a status line once, if you have no custom one, and respects its removal. You can also select **Enable usage** under **Connections → Claude → Command-line setup**, or run this command in the LimitDeck folder.
 
 ```sh
 node claude.mjs install
@@ -76,7 +78,7 @@ The installer adds a statusLine command to your user Claude settings. It leaves 
 
 ### OpenCode Go and Console
 
-Use `/connect` in [OpenCode](https://opencode.ai/docs/providers) to sign in to OpenCode. LimitDeck uses [`opencode auth list --format json`](https://opencode.ai/docs/cli/commands) to find linked providers. It shows integration names only. A linked AI provider can be a pay-as-you-go connection with no subscription quota.
+Use `/connect` in [OpenCode](https://opencode.ai/docs/providers) to sign in to OpenCode. LimitDeck reads the names of linked providers from OpenCode’s sign-in file, `~/.local/share/opencode/auth.json`, and uses only a saved OpenCode key, only with opencode.ai. For versions with a JSON command it also uses `opencode auth list --format json`. It shows integration names only. A linked AI provider can be a pay-as-you-go connection with no subscription quota.
 
 With a compatible OpenCode CLI, LimitDeck asks the local service for [workspace limits](https://github.com/anomalyco/opencode/blob/dev/packages/protocol/src/groups/usage.ts) through `opencode api GET /api/experimental/usage/limits`. This can start the OpenCode background service. The endpoint is experimental. It supplies Go allowance windows and may also supply a monthly Console budget. Budget shows the lowest percentage remaining across all-service budgets, including shared ones. Model-specific budgets are excluded. A Zen connection alone provides no verified Go allowance or prepaid balance.
 

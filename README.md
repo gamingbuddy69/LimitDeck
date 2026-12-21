@@ -18,13 +18,13 @@ These are experimental builds. Windows downloads are unsigned and the Mac build 
 
 ## Connect your plans
 
-Choose **Full view → Connections → Connect all**. LimitDeck finds every supported AI tool that is signed in on the computer and connects it, with no other steps. On first start it also turns on the Claude Code status line, if you have no custom one; removing it later is respected. Tools that are not on the computer stay hidden. For browser-based accounts, choose **Connect** for each provider, sign in inside the separate window and open the matching usage page. LimitDeck checks recognized pages again roughly every five minutes.
+Choose **Full view → Connections → Connect all**. LimitDeck finds every supported AI tool that is signed in on the computer and connects it, with no other steps. Tools that are not on the computer stay hidden. If Claude or ChatGPT is not signed in yet, choose **Connect → Sign in with browser** and approve the sign-in in your normal browser. If the tool has no command-line copy on this computer, choose the website button instead, sign in inside the separate window and open the matching usage page. LimitDeck checks recognized pages again roughly every five minutes.
 
 | Provider | Usage page | What you can see |
 | --- | --- | --- |
 | ChatGPT via Codex | [Codex usage](https://chatgpt.com/codex/settings/usage) | Codex five-hour and weekly allowances when available. Ordinary ChatGPT messages and API billing are separate. |
-| Claude | [Settings → Usage](https://claude.ai/settings/usage) | Current session and weekly limits. Claude Code users can enable the optional status line. |
-| OpenCode | [Console](https://opencode.ai/console) → Go subscription | Go five-hour, weekly and monthly windows. Compatible CLI versions can also report Console budgets. |
+| Claude | [Settings → Usage](https://claude.ai/settings/usage) | Current session and weekly limits. Works with the Claude desktop app (open its **Code** tab once) or Claude Code. If your version does not report usage, LimitDeck turns on the Claude Code status line once, unless you have a custom one. |
+| OpenCode | [Console](https://opencode.ai/console) → Go subscription | Go five-hour, weekly and monthly windows. A Go key saved with `/connect` in OpenCode is found automatically. |
 | Gemini CLI | Sign in with **Login with Google** in `gemini` | Daily Pro and Flash quotas for Gemini Code Assist sign-ins. LimitDeck does not renew the sign-in; run `gemini` when it asks. API-key and Vertex sign-ins have no quota. |
 | GitHub Copilot | `gh auth login` (GitHub CLI) | Monthly premium requests, and chat if your plan limits it. |
 | Cursor | Sign in to the Cursor app | Monthly plan usage. |

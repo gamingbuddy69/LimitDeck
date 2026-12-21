@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url'
 import { claudeSetup, store } from './claude-setup.mjs'
 import { wifiPairing } from './pairing.mjs'
 import { phoneSync } from './phone.mjs'
-import { collect, validManual, autoConnect } from './usage.mjs'
+import { collect, recheck, unfinished, validManual, autoConnect } from './usage.mjs'
+import { signIn, signingIn, canSignIn } from './signin.mjs'
 
 const preview = process.argv.includes('--preview')
 const windowsHost = !preview && process.argv.includes('--windows')
@@ -53,11 +54,16 @@ if (!preview) {
 const wifi = !preview ? await wifiPairing(dir) : null
 const phone = desktop && !windowsHost ? await phoneSync(homedir(), dir) : null
 let autoChecked = false
-async function readings(rescan = false) {
-  let data = await collect(dir, rescan)
-  if (!autoChecked && !preview) {
+async function readings(rescan = false, patience = null) {
+  return present(await collect(dir, rescan, patience))
+}
+function present(data) {
+  const complete = !unfinished().length
+  if (!autoChecked && !preview && complete) {
     autoChecked = true
-    if (await autoConnect(dir, data).catch(() => false)) data = await collect(dir, true)
+    autoConnect(dir, data)
+      .then((changed) => changed && recheck(dir, 'claude'))
+      .catch(() => {})
   }
   for (const [id, m] of Object.entries(manual)) {
     if (Object.hasOwn(data, id)) {
@@ -69,7 +75,8 @@ async function readings(rescan = false) {
       }
     }
   }
-  wifi?.update(data)
+  // The phone gets full summaries only.
+  if (complete) wifi?.update(data)
   return data
 }
 if (desktop) {
@@ -85,7 +92,8 @@ if (!preview) {
     if (phone?.info().enabled) await phone.update(data)
   }
   setInterval(sync, 300000).unref()
-  await sync()
+  // Do not hold back the page while the tools are checked.
+  sync().catch(() => {})
 }
 const loopback = ['127.0.0.1', 'localhost'].map((host) => host + ':' + port)
 const server = createServer(async (req, res) => {
@@ -122,11 +130,15 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && file === 'usage') {
       if (preview) return respond(200, { preview: true })
       const rescan = !remote && req.headers['x-limitdeck-rescan'] === '1'
-      const data = await readings(rescan)
-      if (phone?.info().enabled && (rescan || !phone.info().last)) phone.update(data)
+      // The widget shows each tool as soon as its check ends.
+      const partial = !remote && req.headers['x-limitdeck-partial'] === '1'
+      const data = await readings(rescan, partial ? 250 : null)
+      const checking = unfinished()
+      if (!checking.length && phone?.info().enabled && (rescan || !phone.info().last)) phone.update(data)
       return respond(200, {
         remote,
         data,
+        ...(partial ? { checking, signingIn: signingIn() } : {}),
         ...(phone ? { phone: phone.info() } : {}),
         ...(!remote ? { pairing: wifi.info() } : {}),
       })
@@ -135,7 +147,7 @@ const server = createServer(async (req, res) => {
       !preview &&
       !remote &&
       req.method === 'POST' &&
-      (['manual', 'claude-status', 'pair', 'keys'].includes(file) || (file === 'iphone' && phone))
+      (['manual', 'claude-status', 'pair', 'keys', 'sign-in'].includes(file) || (file === 'iphone' && phone))
     ) {
       if (req.headers.origin !== 'http://' + host || req.headers['content-type'] !== 'application/json')
         return respond(403, {})
@@ -171,8 +183,21 @@ const server = createServer(async (req, res) => {
         else delete keys[provider]
         await mkdir(dir, { recursive: true })
         await store(keyFile, keys)
-        const data = await readings(true)
+        const data = present(await recheck(dir, provider))
         return respond(200, { item: data[provider] })
+      }
+      if (file === 'sign-in') {
+        const { provider } = JSON.parse(s)
+        if (typeof provider !== 'string' || !canSignIn(provider)) return respond(400, {})
+        const started = await signIn(provider, async (ok) => {
+          const data = await recheck(dir, provider)
+          // A new sign-in replaces an older manual or pasted reading.
+          if (ok && data[provider].windows && manual[provider]) {
+            delete manual[provider]
+            await writeFile(path, JSON.stringify(manual), { mode: 0o600 })
+          }
+        })
+        return respond(started ? 200 : 404, {})
       }
       if (file === 'claude-status') {
         const { operation } = JSON.parse(s)

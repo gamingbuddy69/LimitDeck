@@ -17,8 +17,18 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:windows
   desktop:
-    needs: test
+    needs: [test, windows]
     if: github.event_name == 'workflow_dispatch'
     strategy:
       matrix:

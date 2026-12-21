@@ -1,4 +1,5 @@
-import { codexUsage, claudeUsage, openCodeUsage } from './discovery.mjs'
+import { codexUsage, claudeUsage, openCodeUsage, findTool } from './discovery.mjs'
+import { canSignIn } from './signin.mjs'
 import { deepseekUsage } from './providers/deepseek.mjs'
 import { geminiUsage } from './providers/gemini.mjs'
 import { copilotUsage } from './providers/copilot.mjs'
@@ -27,6 +28,16 @@ export function validManual(id, windows) {
     )
   )
 }
+// A file's creation time never changes, so each session file is checked only once.
+const born = new Map()
+async function birth(file) {
+  if (!born.has(file)) {
+    const info = await stat(file).catch(() => null)
+    if (!info?.isFile()) return null
+    born.set(file, info.birthtimeMs)
+  }
+  return born.get(file)
+}
 async function sessionsFromFiles(id, start) {
   const config = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
   const base =
@@ -41,9 +52,8 @@ async function sessionsFromFiles(id, start) {
       if (!name.endsWith('.jsonl')) continue
       if (id === 'codex' && !name.startsWith('rollout-')) continue
       if (id === 'claude' && !/^[\da-f-]{36}\.jsonl$/i.test(name)) continue
-      const file = await stat(join(folder, basename(name))).catch(() => null)
-      if (file?.isFile() && file.birthtimeMs >= start && file.birthtimeMs <= Date.now())
-        result.push(file.birthtimeMs)
+      const at = await birth(join(folder, basename(name)))
+      if (at !== null && at >= start && at <= Date.now()) result.push(at)
     }
   }
   if (id === 'codex') {
@@ -90,28 +100,48 @@ const sessionReaders = { codex: true, claude: true, go: true }
 let cache = {},
   pending,
   checked = 0
-async function poll(dir) {
+const checking = new Set()
+export const unfinished = () => [...checking]
+async function readOne(dir, id) {
   const start = new Date().setHours(0, 0, 0, 0)
-  const result = await Promise.all(
-    Object.entries(collectors).map(async ([id, read]) => {
-      const [item, sessions, setup] = await Promise.all([
-        read(dir).catch(() => ({ error: 'Unable to check this provider.' })),
-        sessionReaders[id] ? (id === 'go' ? goSessions(start) : sessionsFromFiles(id, start)).catch(() => null) : null,
-        id === 'claude' ? claudeSetup().catch(() => 'unavailable') : null,
-      ])
-      return [id, { ...item, sessions, ...(setup ? { setup } : {}) }]
-    }),
+  const [item, sessions, setup, tool] = await Promise.all([
+    collectors[id](dir).catch(() => ({ error: 'Unable to check this provider.' })),
+    sessionReaders[id] ? (id === 'go' ? goSessions(start) : sessionsFromFiles(id, start)).catch(() => null) : null,
+    id === 'claude' ? claudeSetup().catch(() => 'unavailable') : null,
+    canSignIn(id) ? findTool(id).catch(() => null) : null,
+  ])
+  // Replace the entire reading so a removed account cannot keep its old meters.
+  cache[id] = { ...item, sessions, ...(setup ? { setup } : {}), ...(tool ? { signIn: true } : {}) }
+}
+async function poll(dir) {
+  for (const id of Object.keys(collectors)) checking.add(id)
+  await Promise.all(
+    [...checking].map((id) =>
+      readOne(dir, id)
+        .catch(() => {})
+        .finally(() => checking.delete(id)),
+    ),
   )
-  // Replace the entire snapshot so a removed account cannot keep its old meters.
-  cache = Object.fromEntries(result)
   checked = Date.now()
 }
-export async function collect(dir, rescan = false) {
+// With a patience in milliseconds, return what is known by then. unfinished() lists the rest.
+export async function collect(dir, rescan = false, patience = null) {
   if (!pending && (rescan || Date.now() - checked >= 30000))
     pending = poll(dir).finally(() => {
       pending = null
     })
+  if (patience === null) await pending
+  else if (pending) {
+    let timer
+    await Promise.race([pending, new Promise((resolve) => (timer = setTimeout(resolve, patience)))])
+    clearTimeout(timer)
+  }
+  return structuredClone(cache)
+}
+// Read one tool again after its sign-in or key changed. A check that already runs could still hold the old state.
+export async function recheck(dir, id) {
   await pending
+  await readOne(dir, id)
   return structuredClone(cache)
 }
 
@@ -123,7 +153,8 @@ export async function autoConnect(dir, data) {
     done = JSON.parse(await readFile(file, 'utf8'))
   } catch {}
   const claude = data.claude
-  if (done.claude || claude?.setup !== 'available' || !claude.plan) return false
+  // Plan usage already arrives without the status line in current Claude Code versions.
+  if (done.claude || claude?.setup !== 'available' || !claude.plan || claude.windows) return false
   const setup = await claudeSetup('install').catch(() => null)
   await mkdir(dir, { recursive: true })
   await store(file, { ...done, claude: true })

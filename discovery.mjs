@@ -1,11 +1,12 @@
 // Only fixed commands and arguments are used here. Never forward raw CLI output to clients.
-import { execFile, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { readFile, readdir, access } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { homedir } from 'node:os'
 import { constants } from 'node:fs'
 import { createHash } from 'node:crypto'
+import { store } from './claude-setup.mjs'
 
 const tiers = new Map(
   Object.entries({
@@ -42,11 +43,6 @@ export function tier(...values) {
     if (label) return label
   }
   return ''
-}
-function cliOptions() {
-  const env = { ...process.env, NO_COLOR: '1' }
-  delete env.OPENCODE_GO_API_KEY
-  return { env, windowsHide: true, shell: process.platform === 'win32' }
 }
 // Finder launches don't inherit shell startup files. Search documented tools and
 // versioned installation directories without evaluating a user's shell scripts.
@@ -107,33 +103,105 @@ export async function macTool(
   }
   return null
 }
-async function cliJson(command, args, timeout = 6500) {
-  const file = process.platform === 'darwin' ? await macTool(command) : command
-  if (!file) return { reason: 'missing' }
-  const options = cliOptions()
-  if (process.platform === 'darwin')
-    options.env.PATH = [dirname(file), options.env.PATH, dirname(process.execPath)].join(':')
-  return new Promise((resolve) => {
-    const child = execFile(file, args, { ...options, timeout, maxBuffer: 512 * 1024 }, (err, out) => {
-      if (err?.code === 'ENOENT') return resolve({ reason: 'missing' })
-      if (err?.killed) return resolve({ reason: 'timeout' })
-      if (err && !(command === 'claude' && err.code === 1)) return resolve({ reason: 'unsupported' })
-      const text = out.trim()
-      try {
-        return resolve({ value: JSON.parse(text) })
-      } catch {}
-      // Some releases print a warning before the JSON.
-      const start = text.search(/^(?:\{|"|\[)\s*(?:$|[{"\]])/m)
-      if (start > 0) {
-        try {
-          return resolve({ value: JSON.parse(text.slice(start)) })
-        } catch {}
-      }
-      return resolve({ reason: 'unsupported' })
-    })
-    child.stdin?.on('error', () => {})
-    child.stdin?.end()
+// Windows apps and npm shims live in many places. App aliases in WindowsApps are skipped on purpose:
+// there, "claude" opens the Claude desktop app instead of the command-line tool.
+export async function windowsTool(name, home = homedir(), env = process.env) {
+  const roaming = env.APPDATA || join(home, 'AppData', 'Roaming')
+  const local = env.LOCALAPPDATA || join(home, 'AppData', 'Local')
+  const folders = (env.PATH ?? env.Path ?? '')
+    .split(';')
+    .map((dir) => dir.trim().replace(/^"|"$/g, ''))
+    .filter((dir) => dir && !/[\\/](?:WindowsApps|AnthropicClaude)(?:[\\/]|$)/i.test(dir))
+  folders.push(
+    join(home, '.local', 'bin'),
+    join(home, '.opencode', 'bin'),
+    join(home, '.bun', 'bin'),
+    join(home, 'scoop', 'shims'),
+    join(roaming, 'npm'),
+    join(local, 'pnpm'),
+    join(local, 'Volta', 'bin'),
+    join(local, 'Microsoft', 'WinGet', 'Links'),
+  )
+  const files = folders.flatMap((dir) => ['.exe', '.cmd'].map((ext) => join(dir, name + ext)))
+  if (name === 'opencode') files.push(join(local, 'OpenCode', 'opencode-cli.exe'))
+  if (name === 'claude') {
+    const packages = (await readdir(join(local, 'Packages')).catch(() => [])).filter((n) => /^Claude_/i.test(n))
+    for (const base of [roaming, ...packages.map((n) => join(local, 'Packages', n, 'LocalCache', 'Roaming'))]) {
+      const versions = await readdir(join(base, 'Claude', 'claude-code')).catch(() => [])
+      for (const version of versions
+        .filter((n) => /^\d+\.\d+\.\d+/.test(n))
+        .sort((a, b) => b.localeCompare(a, 'en', { numeric: true })))
+        files.push(join(base, 'Claude', 'claude-code', version, 'claude.exe'))
+    }
+  }
+  for (const file of files) {
+    try {
+      await access(file, constants.X_OK)
+      return file
+    } catch {}
+  }
+  return null
+}
+export const findTool = (name) => (process.platform === 'win32' ? windowsTool(name) : macTool(name))
+export function startTool(file, args, options = {}) {
+  const env = { ...process.env, NO_COLOR: '1' }
+  delete env.OPENCODE_GO_API_KEY
+  if (process.platform === 'darwin') env.PATH = [dirname(file), env.PATH, dirname(process.execPath)].join(':')
+  // Only npm shims need cmd.exe. Starting an .exe directly is faster and can be stopped cleanly.
+  const shell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(file)
+  return spawn(shell ? `"${file}"` : file, shell ? args.map((arg) => arg || '""') : args, {
+    env,
+    windowsHide: true,
+    shell,
+    ...options,
   })
+}
+export function stopTool(child) {
+  if (process.platform !== 'win32' || !child.pid) return child.kill()
+  // A shim starts the real tool as a child, so stop the whole tree.
+  spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on(
+    'error',
+    () => child.kill(),
+  )
+}
+async function run(command, args, timeout) {
+  const file = await findTool(command)
+  if (!file) return { reason: 'missing' }
+  return new Promise((resolve) => {
+    const child = startTool(file, args, { stdio: ['ignore', 'pipe', 'ignore'], cwd: homedir() })
+    let out = ''
+    const finish = (result) => {
+      clearTimeout(timer)
+      resolve(result)
+    }
+    const timer = setTimeout(() => {
+      stopTool(child)
+      child.stdout.destroy()
+      finish({ reason: 'timeout' })
+    }, timeout)
+    child.stdout.setEncoding('utf8').on('data', (part) => {
+      if (out.length < 512 * 1024) out += part
+    })
+    child.once('error', (err) => finish({ reason: err.code === 'ENOENT' ? 'missing' : 'unsupported' }))
+    child.once('close', (code) => finish({ code, out }))
+  })
+}
+async function cliJson(command, args, timeout = 6500) {
+  const { reason, code, out } = await run(command, args, timeout)
+  if (reason) return { reason }
+  if (code && !(command === 'claude' && code === 1)) return { reason: 'unsupported' }
+  const text = out.trim()
+  try {
+    return { value: JSON.parse(text) }
+  } catch {}
+  // Some releases print a warning before the JSON.
+  const start = text.search(/^(?:\{|"|\[)\s*(?:$|[{"\]])/m)
+  if (start > 0) {
+    try {
+      return { value: JSON.parse(text.slice(start)) }
+    } catch {}
+  }
+  return { reason: 'unsupported' }
 }
 function meter(used, reset) {
   if (!Number.isFinite(used)) return null
@@ -173,9 +241,11 @@ export function codexReading(account, limits) {
   if (windows.some(Boolean)) return { ...item, windows, updated: Date.now() }
   return { ...item, error: 'Signed in to Codex. No supported quota windows were reported.' }
 }
-export function codexUsage() {
+export async function codexUsage() {
+  const file = await findTool('codex')
+  if (!file) return { reason: 'missing' }
   return new Promise((resolve) => {
-    const child = spawn('codex', ['app-server'], { ...cliOptions(), stdio: ['pipe', 'pipe', 'ignore'] })
+    const child = startTool(file, ['app-server'], { stdio: ['pipe', 'pipe', 'ignore'] })
     let done = false,
       account,
       limits,
@@ -187,8 +257,9 @@ export function codexUsage() {
       clearTimeout(timeout)
       clearTimeout(wait)
       child.stdin.end()
-      child.kill()
-      resolve(codexReading(account?.account, limits))
+      if (child.exitCode === null) stopTool(child)
+      const item = codexReading(account?.account, limits)
+      resolve(item.connected ? item : { reason: !account ? 'timeout' : account.account ? 'api' : 'signed-out' })
     }
     const send = (m) => child.stdin.write(JSON.stringify(m) + '\n')
     child.once('error', finish)
@@ -229,6 +300,53 @@ export function claudeAccount(auth) {
     return null
   return { connected: true, plan: tier(auth.planTier, auth.subscriptionType), source: 'Claude Code' }
 }
+function resetTime(text, now) {
+  const rel = text.match(/\bin\s+(?:(\d+)\s*d\w*\s*)?(?:(\d+)\s*h\w*\s*)?(?:(\d+)\s*m\w*)?/i)
+  if (rel && (rel[1] || rel[2] || rel[3]))
+    return now + ((Number(rel[1] || 0) * 24 + Number(rel[2] || 0)) * 60 + Number(rel[3] || 0)) * 60000
+  const clock = text.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i) || text.match(/\b(\d{1,2}):(\d{2})\b/)
+  if (!clock) return null
+  const hour = clock[3] ? (Number(clock[1]) % 12) + (/pm/i.test(clock[3]) ? 12 : 0) : Number(clock[1])
+  const day = text.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\b/i)
+  const at = new Date(now)
+  if (day)
+    at.setMonth('janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(day[1].toLowerCase()) / 3, Number(day[2]))
+  at.setHours(hour, Number(clock[2] || 0), 0, 0)
+  // The text has no year, and a time without a date can mean tomorrow.
+  if (at.getTime() <= now) day ? at.setFullYear(at.getFullYear() + 1) : at.setDate(at.getDate() + 1)
+  // A limit resets within a week. A later date means the text was not understood.
+  return at.getTime() - now <= 32 * 86400000 ? at.getTime() : null
+}
+// Claude Code prints times in this computer's time zone.
+export function claudeUsageText(text, now = Date.now()) {
+  const parts = String(text ?? '').split(/^(?=\s*current (?:session|week))/im)
+  return [/^\s*current session/i, /^\s*current week(?! \((?!all))/i].map((label) => {
+    const part = parts.find((p) => label.test(p))
+    const value = part?.match(/(\d{1,3}(?:\.\d+)?)\s*%\s*(used|left|remaining)/i)
+    if (!value) return null
+    const reset = part.match(/resets?\b([^\n]*)/i)
+    return meter(/used/i.test(value[2]) ? Number(value[1]) : 100 - value[1], reset ? resetTime(reset[1], now) : null)
+  })
+}
+// "/usage" is answered by Claude Code itself, without a model request. It needs no terminal, so it also
+// works with the copy inside the Claude desktop app.
+let asked = 0
+async function askClaude(dir) {
+  if (Date.now() - asked < 120000) return
+  asked = Date.now()
+  const { value } = await cliJson(
+    'claude',
+    [
+      ...['-p', '/usage', '--output-format', 'json', '--no-session-persistence'],
+      ...['--strict-mcp-config', '--setting-sources', ''],
+    ],
+    12000,
+  )
+  // An old version may send the text to a model. Never let that happen twice.
+  if (value?.num_turns > 0) asked = Infinity
+  const windows = claudeUsageText(value?.result)
+  if (windows.some(Boolean)) await store(join(dir, 'claude.json'), { windows, updated: Date.now() }).catch(() => {})
+}
 // Keep the comparison in memory only. A change requires a fresh Claude status line.
 let lastAccount,
   lastCheck = 0,
@@ -243,10 +361,14 @@ export async function claudeUsage(dir) {
           .update(JSON.stringify([auth.email, auth.orgId, account.plan]))
           .digest('hex')
       : ''
-    if (lastAccount !== undefined && signature !== lastAccount) changedAt = lastCheck
+    if (lastAccount !== undefined && signature !== lastAccount) {
+      changedAt = lastCheck
+      if (Number.isFinite(asked)) asked = 0
+    }
     lastCheck = Date.now()
     lastAccount = signature
     if (!account) return { reason: auth.loggedIn ? 'api' : 'signed-out' }
+    await askClaude(dir)
   }
   let reading
   try {
@@ -265,12 +387,12 @@ export async function claudeUsage(dir) {
       windows,
       updated,
       ...(!auth || Date.now() - updated > 3600000
-        ? { error: 'Last Claude snapshot. Open Claude Code and send a message to update it.' }
+        ? { error: 'Last Claude reading. Claude Code did not report newer usage.' }
         : {}),
     }
   }
   return account
-    ? { ...account, error: 'Waiting for the first Claude Code status line reading.' }
+    ? { ...account, error: 'Claude Code is connected but did not report usage yet. Use Claude once, then refresh.' }
     : { reason: result.reason || 'unsupported' }
 }
 
@@ -329,35 +451,65 @@ async function goByKey(key) {
     ? { connected: true, plan: goPlan(json), source: 'OpenCode Go', windows, updated: Date.now() }
     : {}
 }
+const toolNames = {
+  opencode: 'OpenCode Zen',
+  'opencode-go': 'OpenCode Go',
+  anthropic: 'Anthropic',
+  openai: 'OpenAI',
+  google: 'Google',
+  deepseek: 'DeepSeek',
+  openrouter: 'OpenRouter',
+  'github-copilot': 'GitHub Copilot',
+}
+// OpenCode 1.x keeps its sign-ins in this file and has no JSON command for them.
+export async function savedConnections(
+  file = join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'opencode', 'auth.json'),
+) {
+  let saved
+  try {
+    saved = JSON.parse(await readFile(file, 'utf8'))
+  } catch {
+    return null
+  }
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null
+  const key = (id) => (typeof saved[id]?.key === 'string' && /^[\x21-\x7e]+$/.test(saved[id].key) ? saved[id].key : '')
+  return {
+    goKey: key('opencode-go') || key('opencode'),
+    links: integrations(
+      Object.keys(saved).map((id) => ({ id, name: toolNames[id] ?? id, connections: [{}] })),
+    ),
+  }
+}
+let jsonCommands = true
+const isConsole = (link) => ['opencode', 'opencode-go', 'opencode-zen'].includes(link.id)
 export async function openCodeUsage() {
-  const key = process.env.OPENCODE_GO_API_KEY
-  const [list, byKey] = await Promise.all([
-    cliJson('opencode', ['auth', 'list', '--format', 'json'], 5000),
-    key ? goByKey(key).catch(() => ({})) : {},
-  ])
-  const rows = list.value
-  const links = integrations(rows?.integrations ?? rows?.providers ?? rows)
-  const consoleLink = links.find((p) => ['opencode', 'opencode-go', 'opencode-zen'].includes(p.id))
-  const other = links.filter((p) => !['opencode', 'opencode-go', 'opencode-zen'].includes(p.id))
-  let item = byKey
-  if (!key && consoleLink) {
-    item = workspaceReading(
-      (await cliJson('opencode', ['api', 'GET', '/api/experimental/usage/limits'], 8500)).value,
-    )
+  const saved = await savedConnections()
+  const key = process.env.OPENCODE_GO_API_KEY || saved?.goKey
+  let item = key ? await goByKey(key).catch(() => ({})) : {}
+  let links = saved?.links ?? []
+  let reason
+  if (!item.windows && jsonCommands) {
+    const list = await cliJson('opencode', ['auth', 'list', '--format', 'json'], 5000)
+    if (list.reason === 'unsupported') jsonCommands = false
+    reason = list.reason
+    const rows = list.value
+    const listed = integrations(rows?.integrations ?? rows?.providers ?? rows)
+    links = [...new Map([...links, ...listed].map((link) => [link.id, link])).values()]
+    if (listed.some(isConsole))
+      item = workspaceReading(
+        (await cliJson('opencode', ['api', 'GET', '/api/experimental/usage/limits'], 8500)).value,
+      )
   }
-  if (!item.windows && !item.budget) {
-    if (consoleLink)
-      item = {
-        ...item,
-        connected: true,
-        source: 'OpenCode',
-        plan: item.plan || (consoleLink.id === 'opencode-zen' ? 'Zen' : ''),
-      }
-    if (key || consoleLink)
-      item.error = key
-        ? 'Go key unavailable or not covered by a Go plan.'
-        : 'OpenCode connection found. No quota reported by this workspace or CLI version.'
+  const consoleLink = links.find(isConsole)
+  if (!item.windows && !item.budget && (key || consoleLink)) {
+    item = {
+      ...item,
+      connected: true,
+      source: 'OpenCode',
+      plan: item.plan || ({ 'opencode-go': 'Go', 'opencode-zen': 'Zen' }[consoleLink?.id] ?? ''),
+      error: 'OpenCode is connected but did not report limits. Choose Connect OpenCode to read them from your Console page.',
+    }
   }
-  if (!item.connected && !key) item.reason = list.reason || 'signed-out'
-  return { ...item, links: other }
+  if (!item.connected) item.reason = !saved && ['missing', 'timeout'].includes(reason) ? reason : 'signed-out'
+  return { ...item, links: links.filter((link) => !isConsole(link)) }
 }

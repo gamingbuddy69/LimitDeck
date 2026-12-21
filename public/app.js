@@ -14,21 +14,21 @@ const providers = {
     icon: 'openai',
     label: 'ChatGPT via Codex',
     link: 'https://chatgpt.com/codex/settings/usage',
-    help: 'Run <code>codex login</code> on this computer and sign in with ChatGPT. LimitDeck reads the active Codex plan and its limits. Regular ChatGPT message limits are separate.',
+    help: 'Install Codex, then choose <strong>Sign in with browser</strong>, or run <code>codex login</code>. LimitDeck reads the active Codex plan and its limits. Regular ChatGPT message limits are separate.',
   },
   claude: {
     name: 'Claude',
     icon: 'claude',
     label: 'Claude Code',
     link: 'https://claude.ai/settings/usage',
-    help: 'Sign in with <code>claude auth login</code>. The CLI supplies the plan name. Enabling usage adds a status line to Claude Code settings on the host. Restart Claude Code and send a message to get the first reading.',
+    help: 'Works with the Claude desktop app and with Claude Code. In the desktop app, open the <strong>Code</strong> tab once so that it installs Claude Code. Then choose <strong>Sign in with browser</strong>. If your version does not report usage, enable the status line here and use Claude Code in a terminal.',
   },
   go: {
     name: 'OpenCode',
     icon: 'opencode',
     label: 'OpenCode',
     link: 'https://opencode.ai/console',
-    help: 'Run <code>/connect</code> in OpenCode and sign in to OpenCode. Compatible versions report Go limits and Console budgets. If your version lacks usage support, update it or set OPENCODE_GO_API_KEY on the host and restart LimitDeck.',
+    help: 'Run <code>/connect</code> in OpenCode and choose OpenCode Go. LimitDeck finds that sign-in by itself. You can also set OPENCODE_GO_API_KEY on the host and restart LimitDeck.',
   },
   // These connect on their own when the tool is signed in on this computer, and stay hidden when it is not.
   gemini: {
@@ -99,7 +99,9 @@ let personal = {},
   demo = false,
   remote = false,
   updated = Date.now(),
-  sample
+  sample,
+  checking = [],
+  signingIn = null
 if (location.hash.startsWith('#pair=')) {
   localStorage.setItem('pair', location.hash.slice(6))
   history.replaceState(null, '', location.pathname + location.search)
@@ -246,8 +248,9 @@ function meters(item) {
 }
 const reading = (n, text) => text ?? (n == null ? '—' : n + '% left')
 function missing(id, item) {
-  if (id === 'claude' && item.setup === 'available') return 'Enable usage in Connections'
-  if (id === 'claude' && item.setup === 'enabled') return 'Waiting for Claude Code activity'
+  if (signingIn === id) return 'Finish the sign-in in your browser…'
+  if (id === 'go' && item.connected) return 'Connected · Open to read Go limits'
+  if (id === 'claude' && item.connected) return 'Connected · Waiting for the first usage reading'
   if (item.reason) return reasonText(item, id)
   if (item.links?.length) return item.links.map((p) => p.name).join(' · ') + ' · No quota reported'
   return 'No quota reported'
@@ -263,6 +266,10 @@ function status(item) {
   return 'Not detected'
 }
 function reasonText(item, id) {
+  if (id && signingIn === id) return 'Finish the sign-in in your browser…'
+  if (id && checking.includes(id) && !item?.reason) return 'Checking…'
+  if (id === 'claude' && item?.reason === 'missing') return 'Open the Code tab in Claude, or connect here'
+  if (id && core(id) && item?.reason === 'signed-out') return 'Not signed in yet'
   if (id === 'deepseek' && item?.reason === 'missing') return 'Add an API key to connect'
   if (id === 'deepseek' && item?.reason === 'signed-out') return 'API key not accepted'
   if (id && providers[id].extra && item?.reason === 'missing') return 'Not found on this computer'
@@ -279,8 +286,7 @@ function reasonText(item, id) {
 }
 function connectionRow(id) {
   const item = data()[id] || {}
-  const message =
-    bridge && core(id) ? 'Sign in to sync usage' : item.connected ? missing(id, item) : reasonText(item, id)
+  const message = item.connected ? missing(id, item) : reasonText(item, id)
   return `<button class="connectRow" data-detail="${id}"><span>${brand(id)}<small>${message}</small></span><strong>${remote ? 'Details' : 'Connect'} ${icon('arrow-right')}</strong></button>`
 }
 function linked(items) {
@@ -295,14 +301,15 @@ function connections() {
       .map((id) => {
         const item = personal[id]
         return `<section class="connection">
-        <div class="spread">${brand(id, true, personal)}<button class="basic" data-detail="${id}">${preview ? 'Setup' : item?.windows?.length || item?.budget || item?.balance ? 'Manage' : remote ? 'Details' : id === 'claude' && item?.connected && item.setup === 'available' ? 'Enable usage' : item?.connected ? 'Details' : 'Connect'}</button></div>
-        <p>${preview ? providers[id].label : item?.reason ? reasonText(item, id) : status(item)}</p></section>`
+        <div class="spread">${brand(id, true, personal)}<button class="basic" data-detail="${id}">${preview ? 'Setup' : item?.windows?.length || item?.budget || item?.balance ? 'Manage' : remote ? 'Details' : item?.connected ? 'Details' : 'Connect'}</button></div>
+        <p>${preview ? providers[id].label : item?.reason || signingIn === id || (!item && checking.includes(id)) ? reasonText(item, id) : status(item)}</p></section>`
       })
       .join('')}
     ${linked(personal)}
     <div class="spread note">${preview ? '<a class="basic" href="LimitDeck.zip" download>Download ZIP</a>' : `<button class="basic primary" data-action="connect-all" ${busy ? 'disabled' : ''} title="Find every AI tool on this computer and connect it">${busy ? 'Connecting…' : 'Connect all'}</button>`}<button class="basic" data-action="toggle">${demo ? 'Use my data' : 'View demo'}</button></div>`
 }
 function emptyState() {
+  if (checking.length && !demo) return '<div class="discover"><h2>Looking for your AI tools…</h2><p>This takes a few seconds.</p></div>'
   return `<div class="discover"><h2>${preview ? 'Preview mode' : 'No providers detected'}</h2>
   <p>${preview ? 'Run LimitDeck on your computer to find your plans.' : remote ? 'Sign in to a provider on the host computer.' : bridge ? 'Choose Connections to sign in to your providers.' : 'Sign in to an AI tool on this computer, such as Claude Code, Codex, OpenCode, Gemini CLI, GitHub Copilot or Cursor, then choose Connect all.'}</p>
   ${phone || pairing ? '<button class="basic" data-action="devices">iPhone widget</button> ' : ''}<button class="basic" data-action="mode">Connections ${icon('arrow-right')}</button>
@@ -825,15 +832,18 @@ function claudeAction(item) {
 async function connectAll(btn) {
   btn.disabled = true
   setDemo(false)
-  if (personal.claude?.setup === 'available' && personal.claude.plan)
+  if (personal.claude?.setup === 'available' && personal.claude.plan && !personal.claude.windows)
     await fetch('/claude-status', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ operation: 'install' }),
     }).catch(() => null)
   await refresh(false, true)
-  const found = ids.filter((id) => activeIds().includes(id)).map((id) => providers[id].name)
+  const found = activeIds().map((id) => providers[id].name)
   toast(found.length ? 'Connected: ' + found.join(', ') : 'No signed-in AI tools found')
+  // One tool is ready for its browser sign-in: offer it right away.
+  const next = ids.find((id) => personal[id]?.signIn && personal[id].reason === 'signed-out')
+  if (next && !modal.open) detail(next)
 }
 async function changeClaude(operation, btn) {
   btn.disabled = true
@@ -877,10 +887,36 @@ function decode(id, csv) {
 function pageActions(id, item) {
   if (remote || preview) return ''
   const title = providers[id].name
-  return `<p>${bridge ? 'Use the new window to sign in and open <strong>' + pageTitle(id) + '</strong>. LimitDeck checks the English usage labels every five minutes. If sign-in is blocked, use Paste usage text.' : 'Open the provider dashboard, then copy the usage section.'}</p>
-    ${bridge ? `<button class="basic primary" data-connect="${id}">${item?.source === 'Usage page' ? 'Reopen' : 'Connect'} ${title}</button>` : ''}
-    <div class="row"><button class="basic" data-paste="${id}">Paste usage text</button></div>
+  const live = item?.windows?.length && !['Usage page', 'Pasted', 'Manual'].includes(item.source)
+  const browser = item?.signIn && !live && !item.connected
+  const website = bridge
+    ? `<button class="basic ${browser || live ? '' : 'primary'}" data-connect="${id}">${item?.source === 'Usage page' ? 'Reopen' : browser || live ? 'Use the website for' : 'Connect'} ${title}</button>`
+    : ''
+  return `${
+    browser
+      ? `<p>Your normal browser opens. Approve the sign-in there, then come back. LimitDeck connects by itself.</p>
+    <button class="basic primary" data-signin="${id}">${signingIn === id ? 'Open the sign-in page again' : 'Sign in with browser'}</button>`
+      : live
+        ? '<p>Connected. No more steps are necessary.</p>'
+        : `<p>${bridge ? 'A new window opens. Sign in and open <strong>' + pageTitle(id) + '</strong>. If Google sign-in is blocked there, use the email code or Paste usage text.' : 'Open the provider dashboard, then copy the usage section.'}</p>`
+  }
+    <div class="row">${website}<button class="basic" data-paste="${id}">Paste usage text</button></div>
     ${['Usage page', 'Pasted'].includes(item?.source) ? `<button class="basic" data-clear="${id}">${item.source === 'Usage page' ? 'Stop page sync' : 'Remove pasted reading'}</button>` : ''}`
+}
+async function signIn(id, btn) {
+  btn.disabled = true
+  const r = await fetch('/sign-in', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ provider: id }),
+  }).catch(() => null)
+  modal.close()
+  if (!r?.ok) return toast('Could not start the sign-in. Try the website instead.')
+  setDemo(false)
+  signingIn = id
+  render()
+  toast('Approve the sign-in in your browser')
+  await refresh()
 }
 async function pasteUsage(id) {
   try {
@@ -1026,8 +1062,7 @@ async function manual(id, windows, count = null, source = 'Manual', tier = 0, qu
       setDemo(false)
       tab = 0
     }
-    if (busy) setTimeout(() => refresh(), 1000)
-    else await refresh()
+    await refresh()
     if (!quiet)
       toast(
         windows
@@ -1050,11 +1085,20 @@ function schedule() {
 }
 let lastScan = 0
 window.addEventListener('focus', () => {
-  if (sample && !remote && !preview && !demo && prefs.interval && Date.now() - lastScan > 5000)
+  // Each check starts several command-line tools, so a click on the widget must not repeat it.
+  if (sample && !remote && !preview && !demo && prefs.interval && Date.now() - lastScan > 60000)
     refresh(false, true)
 })
-async function refresh(user = false, rescan = user) {
-  if (busy) return
+let running = null,
+  signInTimer
+function refresh(user = false, rescan = user) {
+  // A second request waits for the first one, so its caller always gets new data.
+  if (running) return running.then(() => refresh(user, rescan))
+  running = scan(user, rescan).finally(() => (running = null))
+  return running
+}
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+async function scan(user, rescan) {
   busy = true
   lastScan = Date.now()
   const scan = query('[data-action=scan]')
@@ -1066,38 +1110,51 @@ async function refresh(user = false, rescan = user) {
   if (control) control.lastChild.textContent = ' loading'
   try {
     const pair = localStorage.getItem('pair')
-    const r = await fetch('/usage', {
-      headers: {
-        ...(pair ? { Authorization: 'Bearer ' + pair } : {}),
-        ...(rescan && !remote && !preview ? { 'X-LimitDeck-Rescan': '1' } : {}),
-      },
-      cache: 'no-store',
-      signal: AbortSignal.timeout(20000),
-    })
-    if (r.status === 401) {
-      dialog(
-        'Pair this device',
-        '<p>Open the private link printed by your LimitDeck host. Check README.md for pairing instructions.</p>',
-      )
-      return
-    }
-    if (!r.ok) throw Error()
-    const result = await r.json()
-    preview = !!result.preview
-    remote = !!result.remote
-    phone = result.phone || null
-    pairing = result.pairing || null
-    personal = preview ? read('personal', {}) : result.data
-    demo = read('demo', preview)
-    updated = Date.now()
-    sample ??= examples()
-    if (bridge && !remote && !preview) {
-      for (const id of ids) {
-        if (personal[id]?.source === 'Usage page' && !resumed.has(id)) {
-          resumed.add(id)
-          bridge.postMessage({ provider: id, action: 'resume' })
+    let shown = ''
+    for (let first = true; first || checking.length; first = false) {
+      if (!first) await pause(300)
+      const r = await fetch('/usage', {
+        headers: {
+          ...(pair ? { Authorization: 'Bearer ' + pair } : {}),
+          'X-LimitDeck-Partial': '1',
+          ...(rescan && first && !remote && !preview ? { 'X-LimitDeck-Rescan': '1' } : {}),
+        },
+        cache: 'no-store',
+        signal: AbortSignal.timeout(20000),
+      })
+      if (r.status === 401) {
+        dialog(
+          'Pair this device',
+          '<p>Open the private link printed by your LimitDeck host. Check README.md for pairing instructions.</p>',
+        )
+        return
+      }
+      if (!r.ok) throw Error()
+      const result = await r.json()
+      checking = result.checking || []
+      const signedIn = signingIn && !result.signingIn ? signingIn : null
+      signingIn = result.signingIn || null
+      preview = !!result.preview
+      remote = !!result.remote
+      phone = result.phone || null
+      pairing = result.pairing || null
+      personal = preview ? read('personal', {}) : result.data
+      demo = read('demo', preview)
+      updated = Date.now()
+      if (signedIn) signInDone(signedIn)
+      sample ??= examples()
+      if (bridge && !remote && !preview) {
+        for (const id of ids) {
+          if (personal[id]?.source === 'Usage page' && !resumed.has(id)) {
+            resumed.add(id)
+            bridge.postMessage({ provider: id, action: 'resume' })
+          }
         }
       }
+      // Show each tool as soon as its check ends.
+      const now = JSON.stringify([personal, checking.length > 0, signingIn])
+      if (checking.length && now !== shown) render()
+      shown = now
     }
     if (user) {
       toast(demo ? 'Demo data refreshed' : preview ? 'Manual readings reloaded' : 'Checked for new readings')
@@ -1109,12 +1166,21 @@ async function refresh(user = false, rescan = user) {
     else toast('Refresh failed · Showing previous readings')
   } finally {
     busy = false
+    checking = []
+    clearTimeout(signInTimer)
+    if (signingIn) signInTimer = setTimeout(() => refresh(), 1500)
     if (sample) render()
     // Fret once when the first plan drops to 15% or less.
     const low = !!sample && lowOnUsage()
     if (low && !wasLow && compact && !reduced.matches && !query('.catStage')?.dataset.trick) react('worry')
     wasLow = low
   }
+}
+function signInDone(id) {
+  const item = personal[id]
+  if (!item?.connected) return toast(providers[id].name + ' sign-in did not finish. Try again.')
+  if (item.windows && resumed.delete(id)) bridge?.postMessage({ action: 'stop', provider: id })
+  toast(providers[id].name + ' connected')
 }
 async function float() {
   if (!window.documentPictureInPicture)
@@ -1164,6 +1230,7 @@ document.addEventListener('click', (e) => {
     modal.close()
     bridge.postMessage({ provider: d.connect, action: 'connect' })
   }
+  if (d.signin) signIn(d.signin, btn)
   if (d.detail) detail(d.detail)
   if (d.edit) edit(d.edit)
   if (d.clear) manual(d.clear, null)
