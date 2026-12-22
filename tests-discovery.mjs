@@ -132,12 +132,14 @@ test(
   },
 )
 
-// Run a test against the real server, then stop it. Windows cannot delete the folder while the server uses it,
+// Run a test against the real server, then stop it. Windows cannot delete the folder while a process uses it,
 // and t.after() hooks run in the order they were added, so the server must stop before the test ends.
+// The path is empty because the user's own tools must not run here: OpenCode leaves a service in the folder.
 async function withServer(dir, check) {
   const { spawn } = await import('node:child_process')
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PATH'))
   const server = spawn(process.execPath, ['server.mjs'], {
-    env: { ...process.env, HOME: dir, USERPROFILE: dir, APPDATA: dir, LOCALAPPDATA: dir },
+    env: { ...env, PATH: '', HOME: dir, USERPROFILE: dir, APPDATA: dir, LOCALAPPDATA: dir },
     stdio: 'ignore',
   })
   const stopped = new Promise((resolve) => server.once('exit', resolve))
@@ -150,7 +152,11 @@ async function withServer(dir, check) {
 }
 
 test('the local server answers a widget before slow tools finish', async (t) => {
-  const { dir } = await folder(t)
+  const { dir, tool } = await folder(t)
+  const wait = 'setTimeout(() => {}, 1500)'
+  if (process.platform === 'win32')
+    await writeFile(await tool('.local/bin/opencode.cmd'), `@"${process.execPath}" -e "${wait}"\r\n`)
+  else await writeFile(await tool('.local/bin/opencode'), `#!${process.execPath}\n${wait}\n`)
   await withServer(dir, async () => {
     const get = () =>
       fetch('http://127.0.0.1:4731/usage', { headers: { 'X-LimitDeck-Partial': '1' } }).then((r) => r.json())
@@ -159,7 +165,7 @@ test('the local server answers a widget before slow tools finish', async (t) => 
       await new Promise((resolve) => setTimeout(resolve, 100))
       result = await get().catch(() => null)
     }
-    assert.ok(Array.isArray(result.checking))
+    assert.ok(result.checking.includes('go'), 'the slow tool is still being checked')
     assert.equal(result.signingIn, null)
     for (let i = 0; i < 100 && result.checking.length; i++) {
       await new Promise((resolve) => setTimeout(resolve, 200))
