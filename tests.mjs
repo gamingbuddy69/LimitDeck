@@ -169,51 +169,28 @@ test('iCloud widget shares counts but omits account and session metadata', async
   assert.equal(result.plans[0].count, 2)
   assert.equal(result.plans[0].windows[1].left, 0)
   assert.doesNotMatch(JSON.stringify(result), /private|123456|456789/)
-  const script = await readFile('macOS/iPhone.js', 'utf8')
-  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
-  const run = new AsyncFunction(
-    'config',
-    'ListWidget',
-    'Color',
-    'Script',
-    'FileManager',
-    'Font',
-    'args',
-    script,
+})
+test('the phone gets the other tools in their own list, with their labels and balance', () => {
+  const updated = Date.now()
+  const result = snapshot({
+    codex: { connected: true, plan: 'Plus', windows: [{ left: 92 }], updated },
+    gemini: { connected: true, plan: 'Gemini CLI', windows: [{ left: 80, reset: when }], labels: ['Pro'], updated },
+    copilot: { reason: 'missing' },
+    cursor: { connected: true, plan: 'Cursor', windows: [{ left: 7 }], labels: ['Monthly'], updated, error: 'Timed out' },
+    deepseek: { connected: true, plan: 'API', windows: [], labels: [], balance: { amount: 12.4, currency: 'USD', id: 'private' }, updated, error: 'Low' },
+  })
+  // Widgets from before this list give every plan here the labels 5h and 7d.
+  assert.deepEqual(result.plans.map((p) => p.name), ['ChatGPT Plus'])
+  assert.deepEqual(
+    result.more.map(({ name, windows, labels, balance, cached }) => ({ name, windows, labels, balance, cached })),
+    [
+      { name: 'Gemini CLI', windows: [{ left: 80, reset: when }], labels: ['Pro'], balance: null, cached: false },
+      { name: 'Cursor', windows: [{ left: 7, reset: null }], labels: ['Monthly'], balance: null, cached: true },
+      // A note about the balance does not make the balance old.
+      { name: 'DeepSeek API', windows: [], labels: [], balance: { amount: 12.4, currency: 'USD' }, cached: false },
+    ],
   )
-  for (const widgetFamily of ['small', 'medium', 'large']) {
-    const lines = []
-    class View {
-      setPadding() {}
-      addText(s) {
-        lines.push(s)
-        return {}
-      }
-      addStack() {
-        return new View()
-      }
-      addSpacer() {}
-    }
-    const fm = {
-      iCloud: () => ({
-        joinPath: () => '',
-        documentsDirectory: () => '',
-        downloadFileFromiCloud: async () => {},
-        readString: () => JSON.stringify(result),
-      }),
-    }
-    await run(
-      { widgetFamily },
-      View,
-      View,
-      { setWidget() {}, complete() {} },
-      fm,
-      { boldMonospacedSystemFont() {}, regularMonospacedSystemFont() {} },
-      {},
-    )
-    assert.ok(lines.includes('ChatGPT Plus'))
-    assert.match(lines.join(' '), /92%/)
-  }
+  assert.doesNotMatch(JSON.stringify(result), /private/)
 })
 test('iPhone setup waits for Scriptable, installs once and stops updates on request', async (t) => {
   const home = await mkdtemp(join(process.cwd(), '.test-'))
@@ -235,6 +212,11 @@ test('iPhone setup waits for Scriptable, installs once and stops updates on requ
   await after.change(false)
   await after.update({})
   assert.equal(JSON.parse(await readFile(file)).plans[0].name, 'Claude Max')
+  // Install replaces an older widget from LimitDeck, but never a script from the user.
+  await writeFile(installed, '// LimitDeck iCloud widget v1\n// older')
+  await after.change(true, {})
+  assert.equal(after.info().problem, '')
+  assert.equal(await readFile(installed, 'utf8'), await readFile('macOS/iPhone.js', 'utf8'))
   await writeFile(installed, 'user script')
   await after.change(true, {})
   assert.equal(after.info().problem, 'conflict')

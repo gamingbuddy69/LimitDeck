@@ -1,6 +1,8 @@
 import { gcm } from '@noble/ciphers/aes.js'
 import { hexToBytes } from '@noble/ciphers/utils.js'
 
+// The private link of the phone page, known after the first good reading.
+export let page = ''
 export async function load() {
   const id = 'LimitDeck.wifi.v1'
   const incoming = config.runsInApp && args.queryParameters?.pair
@@ -31,5 +33,6 @@ export async function load() {
   const record = JSON.parse(Data.fromBytes(Array.from(plain)).toRawString())
   if (record.format !== 'limitdeck-icloud-v1') throw Error()
   Keychain.set(id, link)
+  page = link
   return record
 }

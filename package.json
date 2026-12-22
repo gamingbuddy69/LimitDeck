@@ -13,7 +13,7 @@
     "build:phone": "node scripts/build-phone.mjs",
     "start": "npm run build:phone && node --env-file-if-exists=.env server.mjs",
     "widget": "npm run build:phone && npx --yes electron@45.8.2 .",
-    "test": "npm run build:phone && node --test tests.mjs tests-pairing.mjs tests-connect.mjs tests-discovery.mjs \"providers/*.test.mjs\" && node --check windows/main.cjs && node --check windows/preload.cjs && node --check public/app.js",
+    "test": "npm run build:phone && node --test tests.mjs tests-pairing.mjs tests-connect.mjs tests-discovery.mjs tests-widget.mjs \"providers/*.test.mjs\" && node --check windows/main.cjs && node --check windows/preload.cjs && node --check public/app.js",
     "test:windows": "npm run build:phone && node --test tests-connect.mjs tests-discovery.mjs",
     "build:windows": "npm run build:phone && python3 scripts/build-windows.py",
     "build:mac": "npm run build:phone && bash macOS/build.sh"

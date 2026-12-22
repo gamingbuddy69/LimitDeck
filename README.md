@@ -98,7 +98,11 @@ The QR immediately opens a read-only dashboard in Safari. For a Home Screen widg
 
 1. Install [Scriptable](https://apps.apple.com/app/scriptable/id1405459188) and open **LimitDeck-WiFi.scriptable** from the release or the QR dashboard in Scriptable. Keep the name **LimitDeck WiFi**.
 2. Scan the computer’s QR in Camera. In **Extra: a widget on the iPhone Home Screen**, tap **Pair Scriptable**. Allow local network access when prompted.
-3. Hold an empty area of the Home Screen and choose **Edit → Add Widget → Scriptable**. Edit that widget and select **LimitDeck WiFi**. Choose large for all plans.
+3. Hold an empty area of the Home Screen and choose **Edit → Add Widget → Scriptable**. Edit that widget and select **LimitDeck WiFi**.
+
+Each size shows all your plans. A larger size shows more detail. iOS does not let a widget scroll, so tap the widget to open the phone page with the full list. To swipe up and down between plans, add one widget of the same size for each plan and set **Edit Widget → Parameter** to 1, 2, 3 or to a name such as claude. Then drag the widgets onto each other to make a stack.
+
+If your widget shows only one plan, it is an older version. Delete **LimitDeck WiFi** in Scriptable, then do steps 1 and 3 again. The pairing stays.
 
 Keep the computer awake with LimitDeck running. iOS controls widget refresh times. If you change networks or the computer’s IP address changes, show a new QR and pair again. You can also build the [native WidgetKit companion](ios/README.md) with Xcode or use [Scriptable via iCloud](docs/advanced.md#optional-mac-and-icloud-setup) on Mac.
 

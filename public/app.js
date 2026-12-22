@@ -986,12 +986,13 @@ function phoneSetup() {
       ? `
     <p><strong>Installed in iCloud Drive.</strong> Give it a moment to sync to Scriptable on your phone.</p>
     <p>Hold the Home Screen → Edit → Add Widget → Scriptable. Add a widget, then hold it and choose Edit Widget → Script → <strong>LimitDeck</strong>.</p>
-    <p>Choose large for all plans. Keep the Mac app open for fresh readings. iOS decides when to refresh.</p>
+    <p>Each size shows all plans. Tap the widget for a large view. Keep the Mac app open for fresh readings. iOS decides when to refresh.</p>
+    <button data-action="phone-install" class="basic">Update the widget</button>
     <button data-action="phone-stop" class="basic">Stop sync</button>`
       : `
     <div class="store"><a href="https://apps.apple.com/app/id1405459188" target="_blank" rel="noreferrer"><img src="scriptable.png" alt="Get Scriptable on the App Store"></a>
     <p>Scan with your iPhone to get <strong>Scriptable</strong>. Open it once using the same iCloud Drive as this Mac.</p></div>
-    <p>Install adds LimitDeck to Scriptable and syncs plan names, percentages, reset times and session counts through iCloud Drive.</p>
+    <p>Install adds LimitDeck to Scriptable and syncs plan names, percentages, account balances, reset times and session counts through iCloud Drive.</p>
     ${reason ? '<p role="alert">' + reason + '</p>' : ''}
     <button class="basic primary" data-action="phone-install">${reason ? 'Try again' : 'Install iPhone widget'}</button>
     ${phone.enabled ? '<button data-action="phone-stop" class="basic">Stop sync</button>' : ''}`,

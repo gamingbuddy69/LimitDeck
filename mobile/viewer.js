@@ -1,5 +1,6 @@
 import { gcm } from '@noble/ciphers/aes.js'
 import { hexToBytes } from '@noble/ciphers/utils.js'
+import { date, lines } from './plan.js'
 
 const status = document.querySelector('#status')
 const plans = document.querySelector('main')
@@ -36,27 +37,19 @@ function add(parent, tag, text) {
   return node
 }
 function display(snapshot) {
-  const date = (t) => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
   const age = Date.now() - snapshot.updated
   status.textContent = (age > 600000 ? 'Last seen' : 'Synced') + ' · ' + date(snapshot.updated)
   plans.replaceChildren()
-  if (!snapshot.plans.length) add(plans, 'p', 'Connect a provider on the computer.')
-  for (const plan of snapshot.plans) {
+  const all = [...snapshot.plans, ...(snapshot.more ?? [])]
+  if (!all.length) add(plans, 'p', 'Connect a provider on the computer.')
+  for (const plan of all) {
     const section = add(plans, 'section', '')
     const heading = add(section, 'h2', plan.name)
     if (plan.count != null) add(heading, 'small', plan.count + (plan.count === 1 ? ' session' : ' sessions'))
-    const meters = plan.windows.length ? plan.windows : [null, null, plan.budget]
-    if (!meters.some(Boolean)) add(section, 'p', 'Quota unavailable')
-    meters.forEach((w, i) => {
-      if (!w) return
-      const n = Math.round(w.left * 0.12)
-      const expired = w.reset && w.reset <= Date.now()
-      const value = expired
-        ? 'Refresh due'
-        : '[' + '█'.repeat(n) + '░'.repeat(12 - n) + '] ' + w.left + '% left'
-      add(section, 'p', ['5h ', '7d ', 'Mo '][i] + value)
-      if (w.reset && !expired) add(section, 'small', 'Resets ' + date(w.reset))
-    })
+    for (const { text, reset } of lines(plan)) {
+      add(section, 'p', text)
+      if (reset) add(section, 'small', 'Resets ' + date(reset))
+    }
     if (plan.cached || plan.manual || plan.updated)
       add(
         section,

@@ -3,6 +3,9 @@
 ## Unreleased
 
 - All motion on Windows is smooth now. The plans unfold, the views and dialogs change and the card moves at the full frame rate of your screen. LimitDeck draws its card in one clear window that never changes its size, and clicks beside the card reach the program below it.
+- The iPhone widget shows all your plans in each size, also Gemini, Copilot, Cursor and DeepSeek. Before, the small and medium sizes showed one plan. Tap the widget to open the full list. Your phone keeps the old widget until you [download it again](README.md#extra-an-iphone-home-screen-widget).
+- The phone page also shows Gemini, Copilot, Cursor and DeepSeek.
+- On a Mac, **Update the widget** replaces an older LimitDeck widget in Scriptable.
 - After an update, **Start on Windows.cmd** and **Start on Mac.command** also build the new phone page and widget. Before, the phone kept the version from the first start.
 - LimitDeck on Windows tells you when an older LimitDeck still runs in the background. The local server now also stops when the Task Manager ends the app.
 - **Connect** now uses your normal browser. The built-in LimitDeck window is only an extra option under **Other ways to connect**.
