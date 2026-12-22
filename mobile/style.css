@@ -79,3 +79,22 @@ a {
 #pair {
   font-weight: bold;
 }
+[hidden] {
+  display: none !important;
+}
+#keep p,
+details p {
+  white-space: normal;
+  letter-spacing: normal;
+}
+ol {
+  padding-left: 1.6rem;
+  margin: 0.8rem 0 0;
+}
+li + li {
+  margin-top: 0.5rem;
+}
+button,
+summary {
+  min-height: 44px;
+}

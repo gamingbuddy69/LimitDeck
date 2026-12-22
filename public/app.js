@@ -303,7 +303,7 @@ function linked(items) {
   return `<section class="linked"><small>Linked through OpenCode · no quota reported</small><p>${links.map((p) => p.name).join(' · ')}</p></section>`
 }
 function connections() {
-  return `<div class="spread subhead"><h2>Connections</h2><button class="basic" data-action="devices">${icon('smartphone')} Devices</button></div>
+  return `<div class="spread subhead"><h2>Connections</h2><button class="basic" data-action="devices">${icon('smartphone')} Phone</button></div>
     <p>${preview ? 'Demo only. Download LimitDeck to detect signed-in providers on your Mac or PC.' : remote ? 'Read-only · Sign in to providers on the host computer.' : 'Sign in to a provider on this computer. LimitDeck checks again when you return.'}</p>
     ${ids
       .map((id) => {
@@ -321,7 +321,7 @@ function emptyState() {
     return '<div class="discover"><h2>Sniffing out your AI tools…</h2><p>This takes a few seconds.</p><p class="steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></p></div>'
   return `<div class="discover"><h2>${preview ? 'Preview mode' : 'No providers detected'}</h2>
   <p>${preview ? 'Run LimitDeck on your computer to find your plans.' : remote ? 'Sign in to a provider on the host computer.' : bridge ? 'Choose Connections to sign in to your providers.' : 'Sign in to an AI tool on this computer, such as Claude Code, Codex, OpenCode, Gemini CLI, GitHub Copilot or Cursor, then choose Connect all.'}</p>
-  ${phone || pairing ? '<button class="basic" data-action="devices">iPhone widget</button> ' : ''}<button class="basic" data-action="mode">Connections ${icon('arrow-right')}</button>
+  ${phone || pairing ? '<button class="basic" data-action="devices">Phone</button> ' : ''}<button class="basic" data-action="mode">Connections ${icon('arrow-right')}</button>
   ${preview ? '<button class="basic" data-action="toggle">View demo</button>' : '<button class="basic primary" data-action="connect-all">Connect all</button>'}</div>`
 }
 function overviewPage() {
@@ -818,7 +818,7 @@ function petBox() {
       <button data-action="more" aria-controls="others" aria-expanded="${expanded}"><span class="caret" aria-hidden="true">⌄</span><span id="moreLabel">${moreLabel(expanded)}</span></button>
       <span class="hearts" role="img" aria-label="${escapeHtml(heartTitle())}" title="${escapeHtml(heartTitle())}">${heartRow()}</span>
       ${!bridge && !floating && window.documentPictureInPicture ? command('float', 'f', 'float', 'Float above other apps') : ''}
-      ${phone || pairing ? '<button data-action="devices">iPhone</button>' : ''}
+      ${phone || pairing ? '<button data-action="devices" title="Use on an iPhone or Android phone">phone</button>' : ''}
       ${command('compact', 'c', 'full view')}
     </div>
     <div id="others" ${expanded ? '' : 'inert'}><div>
@@ -945,7 +945,7 @@ function settings() {
     <label class="spread">Check for updates<select id="interval">${[1, 5, 15, 0].map((n) => `<option value="${n}" ${prefs.interval === n ? 'selected' : ''}>${n ? 'Every ' + n + ' min' : 'Manually'}</option>`).join('')}</select></label>
     <label class="spread"><span>Show reset times<small>Use local dates and times instead of countdowns.</small></span><input id="clock" type="checkbox" ${prefs.clock ? 'checked' : ''}></label>
     <label class="spread"><span>Demo data<small>Keep sample readings separate from your plans.</small></span><input id="demo" type="checkbox" ${demo ? 'checked' : ''}></label>
-    <div class="spread"><span>Mac, Windows & iPhone</span><button class="basic" data-action="devices">Setup guide</button></div>
+    <div class="spread"><span>iPhone & Android</span><button class="basic" data-action="devices">Connect a phone</button></div>
     <button class="basic primary" data-action="apply">Save settings</button>`,
   )
 }
@@ -999,28 +999,69 @@ async function changePhone(enable, button) {
     toast('Could not reach the Mac app')
   }
 }
+let phoneTimer
 function wifiDialog(qr = '', error = '') {
-  const { enabled, addresses, address, problem } = pairing
+  clearInterval(phoneTimer)
+  const { enabled, addresses, address, port, problem } = pairing
   dialog(
-    'Pair iPhone',
+    'Connect your phone',
     `
     ${
       qr
-        ? `<img class="pairCode" alt="Private pairing QR" src="${qr}">
-      <p>Scan in Camera for the live view or in the iOS companion for WidgetKit. Add the widget from the iPhone Home Screen.</p>
-      <p>Keep this code private. Anyone with it on this network can read your summary.</p>`
-        : `<p>Use the same trusted Wi-Fi as this computer. No shared account needed. The phone gets encrypted plan summaries while LimitDeck is running.</p>
-      ${addresses.length ? `<label class="spread">Computer IP<select id="wifiAddress">${addresses.map((ip) => `<option ${ip === address ? 'selected' : ''}>${ip}</option>`).join('')}</select></label>` : '<p>Join a private Wi-Fi network, then check again.</p>'}
+        ? `<div class="pairing"><img class="pairCode" alt="Private pairing QR" src="${qr}">
+      <ol>
+        <li>Connect the phone to the same Wi-Fi as this computer.</li>
+        <li>Open the phone’s camera and point it at the code.</li>
+        <li>Tap the link. If the phone says the page is not secure, choose to continue.</li>
+      </ol></div>
+      <p id="phoneStatus" role="status" class="waiting">Waiting for your phone…</p>
+      <details class="cliSetup" id="phoneHelp"><summary>The page does not open</summary>
+        <ul>
+          <li>Turn off mobile data and any VPN on the phone, then scan again.</li>
+          <li>Do not use a guest Wi-Fi. It keeps devices apart.</li>
+          <li>Type <code>http://${address}:${port}</code> in the phone’s browser. If nothing opens, a firewall or the router blocks the connection. On Windows, open <strong>Allow an app through Windows Firewall</strong> and allow <strong>Node.js</strong> or <strong>LimitDeck</strong> for your network.</li>
+        </ul></details>
+      <p><small>Keep this code private. Anyone with it on this Wi-Fi can read your usage summary.</small></p>`
+        : `<p>See your plans on an iPhone or an Android phone. The phone needs no app and no account.</p>
+      ${addresses.length > 1 ? `<label class="spread">Network<select id="wifiAddress">${addresses.map((ip) => `<option ${ip === address ? 'selected' : ''}>${ip}</option>`).join('')}</select></label>` : ''}
+      ${addresses.length ? '' : '<p>This computer has no Wi-Fi or home network now. Connect it, then check again.</p>'}
       ${error || problem ? `<p role="alert">${error || problem}</p>` : ''}
-      ${addresses.length ? `<button class="basic primary" data-action="wifi-start">${enabled ? 'Show QR' : 'Start sharing & show QR'}</button>` : '<button class="basic" data-action="wifi-retry">Check again</button>'}`
+      ${addresses.length ? '<button class="basic primary" data-action="wifi-start">Show the QR code</button>' : '<button class="basic" data-action="wifi-retry">Check again</button>'}`
     }
-    ${enabled || problem ? '<button class="basic" data-action="wifi-stop">Stop sharing & revoke QR</button>' : ''}
-    ${phone && !qr ? '<div class="row"><button class="basic" data-action="icloud">Scriptable via iCloud</button></div>' : ''}`,
+    ${enabled || problem ? '<button class="basic" data-action="wifi-stop">Stop sharing with phones</button>' : ''}
+    ${phone && !qr ? '<div class="row"><button class="basic" data-action="icloud">iPhone widget through iCloud</button></div>' : ''}`,
   )
+  if (qr) watchPhone()
+}
+// Tell the user when the phone arrives. Without this, a blocked network looks the same as a slow one.
+function watchPhone() {
+  const since = Date.now()
+  const line = query('#phoneStatus')
+  const check = async () => {
+    if (!modal.open || !line.isConnected) return clearInterval(phoneTimer)
+    const state = await fetch('/pair', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+    if (!line.isConnected) return
+    const { device } = state ?? {}
+    // A phone that is already open asks for new readings each minute.
+    const here = device && device.at > since - 90000
+    if (here) pairing = state
+    line.classList.toggle('waiting', !(here && device.synced))
+    if (here && device.synced) line.textContent = `✓ ${device.name} connected. Follow the steps on the phone to keep it on the Home Screen.`
+    else if (here) line.textContent = `${device.name} opened the page. Getting your readings…`
+    else if (Date.now() - since > 25000) {
+      line.textContent = 'No phone has reached this computer yet.'
+      if (!line.dataset.helped) query('#phoneHelp').open = true
+      line.dataset.helped = 'yes'
+    }
+  }
+  phoneTimer = setInterval(check, 1500)
+  check()
 }
 async function changeWifi(enable, button) {
   button.disabled = true
-  const address = query('#wifiAddress')?.value
+  const address = query('#wifiAddress')?.value ?? pairing.addresses[0]
   try {
     const response = await fetch('/pair', {
       method: 'POST',
@@ -1032,16 +1073,22 @@ async function changeWifi(enable, button) {
     pairing = state
     if (button.isConnected && modal.open) wifiDialog(qr)
   } catch {
-    if (button.isConnected && modal.open) wifiDialog('', 'Check the selected network and port 4732, then retry.')
+    if (button.isConnected && modal.open) wifiDialog('', 'Sharing could not start. Another program may use port 4732. Close other LimitDeck copies, then try again.')
   }
 }
 function devices() {
-  if (pairing) return wifiDialog()
+  if (pairing) {
+    wifiDialog()
+    // Sharing is already on, so show the code at once.
+    const show = query('[data-action=wifi-start]')
+    if (pairing.enabled && pairing.addresses.length === 1 && show) changeWifi(true, show)
+    return
+  }
   if (phone) return phoneSetup()
   dialog(
     'Use on your devices',
     `<h3>Mac & Windows</h3><p>Run <code>npm ci &amp;&amp; npm start</code> in the downloaded folder with Node.js 22.13 or newer. Use Chrome or Edge and select <strong>f float</strong> for an always-on-top widget. Hover over the cat to see all plans. Select another plan to show it first.</p>
-   <h3>iPhone Home Screen</h3><p>Follow the private sharing steps in README.md on your host. Import LimitDeck.scriptable into Scriptable, run it to pair, then add a small or medium Scriptable widget. Tap it to open all plans.</p>
+   <h3>iPhone and Android</h3><p>Open LimitDeck on your computer, choose <strong>Phone</strong> and scan the QR code with the phone’s camera. Then add the page to the Home Screen.</p>
    <p>Keep the host awake for updates. Demo readings stay in this browser.</p>
    ${preview ? '<a class="basic primary" href="LimitDeck.zip" download>Download LimitDeck</a>' : ''}`,
   )
@@ -1113,20 +1160,29 @@ function pageActions(id, item) {
   if (remote || preview) return ''
   const title = providers[id].name
   const live = item?.windows?.length && !['Usage page', 'Pasted', 'Manual'].includes(item.source)
-  const browser = item?.signIn && !live && !item.connected
-  const website = bridge
-    ? `<button class="basic ${browser || live ? '' : 'primary'}" data-connect="${id}">${item?.source === 'Usage page' ? 'Reopen' : browser || live ? 'Use the website for' : 'Connect'} ${title}</button>`
+  if (live) return '<p>Connected. No more steps are necessary.</p>' + (item.pasted ? '<button class="basic" data-forget="go">Remove key</button>' : '')
+  const own = item?.source === 'Usage page'
+  const browser = item?.signIn && !item.connected
+  const open = (primary) =>
+    `<a class="basic ${primary ? 'primary' : ''}" href="${providers[id].link}" target="_blank" rel="noreferrer">Open ${title} in your browser ${icon('arrow-up-right')}</a>`
+  const copy = `<ol><li>Open <strong>${pageTitle(id)}</strong> in your normal browser.</li><li>Select everything on that page and copy it.</li><li>Paste it into LimitDeck.</li></ol>
+    ${open(!browser && id !== 'go' && !own)}<div class="row"><button class="basic" data-paste="${id}">Paste usage text</button></div>`
+  const embedded = bridge
+    ? `<p>LimitDeck can read the page by itself in its own small browser window. You must sign in there again, and Google sign-in can be blocked.</p>
+    <div class="row"><button class="basic" data-connect="${id}">${own ? 'Reopen' : 'Use'} the LimitDeck window</button></div>`
     : ''
-  return `${
-    browser
+  const first = own
+    ? '<p>Connected through the LimitDeck window.</p>'
+    : browser
       ? `<p>Your normal browser opens. Approve the sign-in there, then come back. LimitDeck connects by itself.</p>
     <button class="basic primary" data-signin="${id}">${signingIn === id ? 'Open the sign-in page again' : 'Sign in with browser'}</button>`
-      : live
-        ? '<p>Connected. No more steps are necessary.</p>'
-        : `<p>${bridge ? 'A new window opens. Sign in and open <strong>' + pageTitle(id) + '</strong>. If Google sign-in is blocked there, use the email code or Paste usage text.' : 'Open the provider dashboard, then copy the usage section.'}</p>`
-  }
-    <div class="row">${website}<button class="basic" data-paste="${id}">Paste usage text</button></div>
-    ${['Usage page', 'Pasted'].includes(item?.source) ? `<button class="basic" data-clear="${id}">${item.source === 'Usage page' ? 'Stop page sync' : 'Remove pasted reading'}</button>` : ''}`
+      : id === 'go'
+        ? `<ol><li>Open OpenCode in your normal browser and copy an API key.</li><li>Paste the key here. LimitDeck then updates by itself.</li></ol>
+    <div class="row">${open(false)}</div>${keyForm('go', item)}`
+        : copy
+  return `${first}
+    ${['Usage page', 'Pasted'].includes(item?.source) ? `<button class="basic" data-clear="${id}">${own ? 'Stop page sync' : 'Remove pasted reading'}</button>` : ''}
+    ${first === copy && !embedded ? '' : `<details class="cliSetup"><summary>Other ways to connect</summary>${first === copy ? '' : copy}${embedded}</details>`}`
 }
 async function signIn(id, btn) {
   btn.disabled = true
@@ -1136,7 +1192,7 @@ async function signIn(id, btn) {
     body: JSON.stringify({ provider: id }),
   }).catch(() => null)
   modal.close()
-  if (!r?.ok) return toast('Could not start the sign-in. Try the website instead.')
+  if (!r?.ok) return toast('Could not start the sign-in. Try another way to connect.')
   setDemo(false)
   signingIn = id
   render()
@@ -1191,11 +1247,11 @@ function detail(id) {
     item = personal[id]
   dialog(
     item?.plan ? nameOf(id, personal) : bridge ? p.name : p.label,
-    `${core(id) ? pageActions(id, item) : id === 'deepseek' && !remote && !preview ? keyForm(item) : ''}
+    `${core(id) ? pageActions(id, item) : id === 'deepseek' && !remote && !preview ? keyForm('deepseek', item) : ''}
     ${!remote && !preview ? `<details class="cliSetup" ${id === 'claude' && item?.connected && !item?.windows ? 'open' : ''}><summary>${core(id) ? 'Command-line setup' : 'How to connect'}</summary><p>${p.help}</p>${id === 'claude' ? claudeAction(item) : ''}</details>` : `<p>${p.help}</p>`}
     ${id === 'go' ? linked(personal) : ''}
     ${item?.budget ? '<p>Budget shows the lowest remaining percentage across all-service monthly Console spend limits. It can be shared by a workspace.</p>' : ''}
-    <div class="row"><a href="${p.link}" class="basic" target="_blank" rel="noreferrer">Provider dashboard ${icon('arrow-up-right')}</a></div>
+    ${core(id) && !remote && !preview && !(item?.windows?.length && item.source !== 'Usage page') ? '' : `<div class="row"><a href="${p.link}" class="basic" target="_blank" rel="noreferrer">Provider dashboard ${icon('arrow-up-right')}</a></div>`}
     <div class="spread"><span>${item?.reason ? reasonText(item, id) : status(item)}</span>${!remote && core(id) ? `<button class="basic" data-edit="${id}">Enter manually</button>` : ''}</div>
     ${item?.error ? `<p>${item.error}</p>` : ''}
     ${
@@ -1211,20 +1267,24 @@ function detail(id) {
     ${preview ? '<button class="basic primary" data-action="devices">Set up automatic updates</button>' : ''}`,
   )
 }
-function keyForm(item) {
-  return `<form id="apiKey"><label class="spread">API key<input name="key" type="password" autocomplete="off" spellcheck="false" placeholder="${item?.connected ? 'Saved · paste to replace' : 'sk-…'}"></label>
-    <p id="keyMessage" role="alert"></p><div class="row"><button class="basic primary">Save key</button>${item?.connected || item?.reason === 'signed-out' ? '<button class="basic" type="button" data-action="forget-key">Remove key</button>' : ''}</div></form>`
+function keyForm(id, item) {
+  const saved = id === 'go' ? item?.pasted : item?.connected || item?.reason === 'signed-out'
+  return `<form id="apiKey" data-id="${id}"><label class="spread">API key<input name="key" type="password" autocomplete="off" spellcheck="false" placeholder="${saved ? 'Saved · paste to replace' : 'sk-…'}"></label>
+    <p id="keyMessage" role="alert"></p><div class="row"><button class="basic primary">Save key</button>${saved ? `<button class="basic" type="button" data-forget="${id}">Remove key</button>` : ''}</div></form>`
 }
-async function saveKey(key) {
+async function saveKey(id, key) {
   const r = await fetch('/keys', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ provider: 'deepseek', key }),
+    body: JSON.stringify({ provider: id, key }),
   }).catch(() => null)
-  if (!r?.ok) return (query('#keyMessage').textContent = 'The key could not be saved. Check it and try again.')
+  if (!r?.ok) {
+    if (query('#keyMessage')) query('#keyMessage').textContent = 'The key could not be saved. Check it and try again.'
+    return
+  }
   setDemo(false)
-  await refresh(false, true)
-  detail('deepseek')
+  await refresh()
+  detail(id)
 }
 const localTime = (t) => (t ? new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '')
 function edit(id) {
@@ -1249,7 +1309,7 @@ modal.onsubmit = async (e) => {
   e.preventDefault()
   if (e.target.id === 'apiKey') {
     const key = new FormData(e.target).get('key').trim()
-    if (key) saveKey(key)
+    if (key) saveKey(e.target.dataset.id, key)
     else query('#keyMessage').textContent = 'Paste a key first.'
     return
   }
@@ -1404,7 +1464,7 @@ async function float() {
   if (!window.documentPictureInPicture)
     return dialog(
       'Floating window',
-      '<p>Open LimitDeck directly in desktop Chrome or Edge to float it above other apps. On iPhone, use the Home Screen widget.</p><button class="basic primary" data-action="devices">Device setup</button>',
+      '<p>Open LimitDeck directly in desktop Chrome or Edge to float it above other apps. On a phone, use the Home Screen page.</p><button class="basic primary" data-action="devices">Device setup</button>',
     )
   try {
     const win = await window.documentPictureInPicture.requestWindow({ width: 430, height: 253 })
@@ -1450,6 +1510,7 @@ document.addEventListener('click', (e) => {
   }
   if (d.signin) signIn(d.signin, btn)
   if (d.detail) detail(d.detail)
+  if (d.forget) saveKey(d.forget, null)
   if (d.edit) edit(d.edit)
   if (d.clear) manual(d.clear, null)
   switch (d.action) {
@@ -1463,9 +1524,6 @@ document.addEventListener('click', (e) => {
       break
     case 'connect-all':
       connectAll(btn)
-      break
-    case 'forget-key':
-      saveKey(null)
       break
     case 'refresh':
       say(pick(['let me look…', 'sniff sniff…']), 1400)
@@ -1501,9 +1559,8 @@ document.addEventListener('click', (e) => {
       changeTab(1)
       break
     case 'mode':
-      compact = false
       tab = 2
-      render()
+      showView(false)
       break
     case 'toggle':
       setDemo(!demo)
@@ -1528,11 +1585,7 @@ document.addEventListener('click', (e) => {
       else reveal(true)
       break
     case 'compact':
-      expanded = false
-      compact = !compact
-      levels.clear()
-      suppressHover = panel.matches(':hover')
-      render()
+      showView(!compact)
       break
     case 'apply':
       preferred = query('#featured').value
@@ -1549,6 +1602,41 @@ document.addEventListener('click', (e) => {
       break
   }
 })
+// Change between the pet and the full view. A desktop window takes its final size first, while the page is
+// hidden, and the new view then fades in. Drawing the full page in the small window gave two visible jumps.
+let switching = false,
+  sizeWindow = () => {}
+const heights = read('heights', {})
+const resized = () =>
+  new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(limit)
+      window.removeEventListener('resize', done)
+      requestAnimationFrame(resolve)
+    }
+    const limit = setTimeout(done, 150)
+    window.addEventListener('resize', done)
+  })
+async function showView(small) {
+  if (switching) return
+  const change = small !== compact
+  expanded = false
+  compact = small
+  levels.clear()
+  suppressHover = panel.matches(':hover')
+  if (!bridge || !change) return render()
+  switching = true
+  document.documentElement.classList.add('switching')
+  try {
+    if (sizeWindow(heights[small] ?? (small ? 248 : 720))) await resized()
+    render()
+    if (sizeWindow()) await resized()
+  } finally {
+    switching = false
+    document.documentElement.classList.remove('switching')
+    sizeWindow()
+  }
+}
 function changeTab(step) {
   tab = (tab + step + tabs.length) % tabs.length
   filter = 'all'
@@ -1625,24 +1713,36 @@ refresh()
 // AppKit sizes the floating panel to its contents while keeping the cat's perch fixed.
 if (bridge) {
   let last = ''
-  const sizeWindow = () => {
+  // Returns true when the window gets a new size. A given height is a forecast from the last time.
+  sizeWindow = (forecast) => {
+    if (!sample) return false
     const small = compact && !modal.open
-    const height = modal.open
-      ? 645
-      : compact
-        ? Math.ceil(panel.getBoundingClientRect().height) + 26
-        : Math.max(480, Math.ceil(panel.getBoundingClientRect().height) + 44)
+    const height =
+      forecast ??
+      (modal.open
+        ? 645
+        : compact
+          ? Math.ceil(panel.getBoundingClientRect().height) + 26
+          : Math.max(480, Math.ceil(panel.getBoundingClientRect().height) + 44))
+    if (!forecast && !modal.open && !expanded && heights[small] !== height) {
+      heights[small] = height
+      save('heights', heights)
+    }
     const key = small + '-' + height
-    if (last === key) return
+    if (last === key) return false
     last = key
     bridge.postMessage({ compact: small, height })
+    return true
+  }
+  const follow = () => {
+    if (!switching) sizeWindow()
   }
   window.addEventListener('provider-closed', () => {
     last = ''
     sizeWindow()
   })
-  new ResizeObserver(sizeWindow).observe(panel)
-  new MutationObserver(sizeWindow).observe(modal, { attributes: true, attributeFilter: ['open'] })
+  new ResizeObserver(follow).observe(panel)
+  new MutationObserver(follow).observe(modal, { attributes: true, attributeFilter: ['open'] })
   document.addEventListener('click', (event) => {
     const link = event.target.closest('a')
     if (link && link.protocol === 'https:') {

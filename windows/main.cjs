@@ -1,10 +1,11 @@
 'use strict'
 
-const { app, BrowserWindow, Menu, Tray, ipcMain, shell, nativeImage } = require('electron')
+const { app, BrowserWindow, Menu, Tray, ipcMain, shell, nativeImage, screen } = require('electron')
 const { spawn } = require('node:child_process')
 const { readFile, writeFile, mkdir } = require('node:fs/promises')
 const { existsSync } = require('node:fs')
 const { join } = require('node:path')
+const { place, isNear } = require('./place.cjs')
 
 const PORT = 4731
 const ORIGIN = `http://127.0.0.1:${PORT}`
@@ -23,13 +24,16 @@ const externalHosts = new Set([
   'opencode.ai',
   'console.opencode.ai',
   'apps.apple.com',
+  'aistudio.google.com',
+  'github.com',
+  'cursor.com',
+  'platform.deepseek.com',
 ])
 const usageWindows = new Map()
 let dashboard
 let tray
 let server
 let allowQuit = false
-let compact = true
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
@@ -312,6 +316,27 @@ function updateTrayMenu() {
   )
 }
 
+let home = null
+// One call moves and sizes the window, so Windows draws the change once.
+function fitWindow(small, height) {
+  const top = small && ![...usageWindows.values()].some((s) => s.page.isVisible())
+  if (dashboard.isAlwaysOnTop() !== top) dashboard.setAlwaysOnTop(top, 'floating')
+  if (dashboard.isMaximized()) return
+  const old = dashboard.getBounds()
+  const [width, tall] = dashboard.getContentSize()
+  const next = place({
+    old,
+    area: screen.getDisplayMatching(old).workArea,
+    frame: { width: old.width - width, height: old.height - tall },
+    compact: small,
+    height,
+    home,
+  })
+  if (small) home = null
+  else home = { small: home && isNear(home.big, old) ? home.small : old, big: next }
+  dashboard.setBounds(next)
+}
+
 function showDashboard() {
   if (!dashboard || dashboard.isDestroyed()) return
   dashboard.show()
@@ -390,16 +415,7 @@ async function start() {
       return
     }
     if (!Number.isFinite(message.height) || message.height < 100 || message.height > 2000) return
-    compact = Boolean(message.compact)
-    dashboard.setAlwaysOnTop(
-      compact && ![...usageWindows.values()].some((s) => s.page.isVisible()),
-      'floating',
-    )
-    dashboard.setContentSize(
-      compact ? 500 : 770,
-      Math.min(1200, Math.max(160, Math.ceil(message.height))),
-      true,
-    )
+    fitWindow(Boolean(message.compact), message.height)
   })
   await dashboard.loadURL(`${ORIGIN}/`)
   tray = new Tray(makeTrayIcon())

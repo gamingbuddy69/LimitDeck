@@ -1933,7 +1933,59 @@ button:disabled {
     display: none;
   }
 }
-.pairCode {display:block; width:min(235px,75%); margin:16px auto; image-rendering:pixelated;}
+.desktop main {
+  transition: opacity 0.16s ease-out;
+}
+.desktop.switching main {
+  opacity: 0;
+  transition: none;
+}
+.desktop dialog[open] {
+  animation: appear 0.16s ease-out;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+dialog ol,
+dialog ul {
+  margin: 0.8em 0;
+  padding-left: 2.4ch;
+}
+dialog li + li {
+  margin-top: 0.45em;
+}
+.pairing {
+  display: flex;
+  align-items: center;
+  gap: 1.4em;
+}
+.pairing ol {
+  flex: 1;
+}
+.pairCode {
+  display: block;
+  width: 190px;
+  image-rendering: pixelated;
+}
+#phoneStatus {
+  border: 1px solid #aaa;
+  padding: 0.5em 1ch;
+}
+#phoneStatus.waiting {
+  border-style: dashed;
+  border-color: #666;
+  color: #aaa;
+}
+@media (max-width: 480px) {
+  .pairing {
+    display: block;
+  }
+  .pairCode {
+    margin: 0 auto;
+  }
+}
 
 /* ---- Companion details. Same black, white and grey; everything snaps to the pixel grid. ---- */
 :root {

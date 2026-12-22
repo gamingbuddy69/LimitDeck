@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Changing between the cat and the full view is smooth on Windows. The window takes its final size once, stays on the screen, and the cat returns to its old place.
+- **Connect** now uses your normal browser. The built-in LimitDeck window is only an extra option under **Other ways to connect**.
+- OpenCode Go works with the `OPENCODE_API_KEY` that OpenCode itself uses. You can also paste a key in LimitDeck.
+- **Phone** replaces **Devices**: one button shows the QR code, and LimitDeck tells you when the phone arrives or what to check when it does not.
+- The phone page works on iPhone and Android and shows how to keep it on the Home Screen of each.
+- The dashboard buttons of Gemini, Copilot, Cursor and DeepSeek now open in the Windows app.
 - The cat now talks in small pixel speech bubbles: it greets you, comments on the bar you point at and welcomes each new tool. Turn this off with **Settings → Cat talks**.
 - Stroke the cat with the mouse for hearts, or give it a fish (**T**). A row of hearts shows how loved it feels.
 - The cat also naps on the edge of the full view. It wakes when you move and reacts to a tap.

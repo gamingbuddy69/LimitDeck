@@ -105,7 +105,7 @@ test('OpenCode connections come from its sign-in file without exposing keys', as
   const blocked = await openCodeUsage()
   assert.equal(blocked.connected, true)
   assert.equal(blocked.reason, undefined)
-  assert.match(blocked.error, /Connect OpenCode/)
+  assert.match(blocked.error, /no Go limits/)
 })
 
 test(
@@ -218,4 +218,48 @@ test('the Windows app listens for messages before it loads the page', async () =
   const main = await readFile(new URL('./windows/main.cjs', import.meta.url), 'utf8')
   const listens = main.indexOf("ipcMain.on('deck-message'")
   assert.ok(listens > 0 && listens < main.indexOf('await dashboard.loadURL('))
+})
+
+test('OpenCode uses a pasted key or OPENCODE_API_KEY, and says when a key is refused', async (t) => {
+  const { dir } = await folder(t)
+  const { OPENCODE_API_KEY, OPENCODE_GO_API_KEY, XDG_DATA_HOME, PATH } = process.env
+  const { fetch } = globalThis
+  t.after(() => {
+    globalThis.fetch = fetch
+    for (const [name, value] of Object.entries({ OPENCODE_API_KEY, OPENCODE_GO_API_KEY, XDG_DATA_HOME, PATH }))
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+  })
+  delete process.env.OPENCODE_GO_API_KEY
+  process.env.XDG_DATA_HOME = dir
+  process.env.PATH = ''
+  process.env.OPENCODE_API_KEY = 'from-environment'
+  const sent = []
+  globalThis.fetch = async (url, options) => {
+    sent.push(options.headers.Authorization)
+    return Response.json({ usage: { rolling: { percent: 30, resetsAt: Date.now() + 1000 } } })
+  }
+  assert.equal((await openCodeUsage(dir)).windows[0].left, 70)
+  await writeFile(join(dir, 'keys.json'), JSON.stringify({ go: 'pasted-key' }))
+  const item = await openCodeUsage(dir)
+  assert.equal(item.pasted, true)
+  assert.deepEqual(sent, ['Bearer from-environment', 'Bearer pasted-key'])
+  assert.ok(!JSON.stringify(item).includes('pasted-key'))
+  globalThis.fetch = async () => new Response('', { status: 401 })
+  assert.match((await openCodeUsage(dir)).error, /did not accept the API key/)
+})
+
+test('the window keeps on the screen and the cat returns to its place', async () => {
+  const { place } = (await import('./windows/place.cjs')).default
+  const area = { x: 0, y: 0, width: 1920, height: 1032 }
+  const frame = { width: 16, height: 39 }
+  const small = { x: 1380, y: 700, width: 516, height: 287 }
+  const big = place({ old: small, area, frame, compact: false, height: 814, home: null })
+  assert.deepEqual(big, { x: 1920 - 786, y: 1032 - 853, width: 786, height: 853 })
+  assert.deepEqual(place({ old: big, area, frame, compact: true, height: 248, home: { small, big } }), small)
+  // A big window that the user moved stays where it is.
+  const moved = { ...big, x: 200, y: 100 }
+  const back = place({ old: moved, area, frame, compact: true, height: 248, home: { small, big } })
+  assert.deepEqual([back.x, back.y], [200, 100])
+  assert.equal(place({ old: small, area, frame, compact: false, height: 5000, home: null }).height, 1032)
 })

@@ -3,7 +3,32 @@ import { hexToBytes } from '@noble/ciphers/utils.js'
 
 const status = document.querySelector('#status')
 const plans = document.querySelector('main')
-const pairing = /^#ld=([0-9a-f]{64})$/.exec(location.hash)
+// The link holds the key. Keep it so the Home Screen icon still works if the phone drops the end of the link.
+const stored = {
+  get: () => {
+    try {
+      return localStorage.getItem('ld') || ''
+    } catch {
+      return ''
+    }
+  },
+  set: (value) => {
+    try {
+      value ? localStorage.setItem('ld', value) : localStorage.removeItem('ld')
+    } catch {}
+  },
+}
+const pairing = /^#ld=([0-9a-f]{64})$/.exec(location.hash) || /^#ld=([0-9a-f]{64})$/.exec(stored.get())
+const link = pairing && location.origin + '/' + pairing[0]
+if (pairing && !location.hash) history.replaceState(null, '', link)
+
+const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+const android = /Android/.test(navigator.userAgent)
+const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches
+for (const node of document.querySelectorAll('.iphone')) node.hidden = !iphone
+for (const node of document.querySelectorAll('.android')) node.hidden = !android
+document.querySelector('#keep').hidden = !pairing || installed || !(iphone || android)
+document.querySelector('#widget').hidden = !pairing || !iphone
 function add(parent, tag, text) {
   const node = document.createElement(tag)
   node.textContent = text
@@ -43,26 +68,45 @@ function display(snapshot) {
 }
 async function refresh() {
   if (!pairing) {
-    status.textContent = 'Scan the QR in LimitDeck → Devices.'
+    status.textContent = 'Open LimitDeck on the computer, choose Phone and scan the QR code.'
     return
   }
+  const seen = plans.children.length ? ' The readings below are old.' : ''
+  let body
   try {
     const response = await fetch('/snapshot', {
       redirect: 'error',
       cache: 'no-store',
       signal: AbortSignal.timeout(7000),
     })
+    if (response.status === 503) {
+      status.textContent = 'The computer is still checking your plans…'
+      setTimeout(refresh, 2500)
+      return
+    }
     if (!response.ok) throw Error()
-    const body = new Uint8Array(await response.arrayBuffer())
+    body = new Uint8Array(await response.arrayBuffer())
+  } catch {
+    status.textContent =
+      'Cannot reach the computer. Check that it is awake, LimitDeck is open and both use the same Wi-Fi.' + seen
+    return
+  }
+  try {
     const plain = gcm(hexToBytes(pairing[1]), body.slice(0, 12)).decrypt(body.slice(12))
     display(JSON.parse(new TextDecoder().decode(plain)))
+    stored.set(pairing[0])
   } catch {
-    status.textContent = 'Offline · Check Wi-Fi or rescan the desktop QR. Any readings below are cached.'
+    stored.set('')
+    status.textContent = 'This link is out of date. Choose Phone in LimitDeck on the computer and scan the new code.' + seen
   }
 }
 if (pairing)
   document.querySelector('#pair').href =
-    'scriptable:///run/LimitDeck%20WiFi?pair=' + encodeURIComponent(location.href)
+    'scriptable:///run/LimitDeck%20WiFi?pair=' + encodeURIComponent(link)
 document.querySelector('#refresh').onclick = refresh
 setInterval(refresh, 60000)
+// Phones stop timers in the background, so check again when the page comes back.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refresh()
+})
 refresh()

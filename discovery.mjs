@@ -444,6 +444,7 @@ async function goByKey(key) {
     redirect: 'error',
     signal: AbortSignal.timeout(9000),
   })
+  if ([401, 403].includes(res.status)) return { refused: true }
   if (!res.ok) return {}
   const json = await res.json()
   const windows = goWindows(json)
@@ -482,10 +483,22 @@ export async function savedConnections(
 }
 let jsonCommands = true
 const isConsole = (link) => ['opencode', 'opencode-go', 'opencode-zen'].includes(link.id)
-export async function openCodeUsage() {
+// A key that was pasted into LimitDeck.
+async function pastedKey(dir) {
+  try {
+    const key = JSON.parse(await readFile(join(dir, 'keys.json'), 'utf8')).go
+    return typeof key === 'string' ? key : ''
+  } catch {
+    return ''
+  }
+}
+export async function openCodeUsage(dir) {
   const saved = await savedConnections()
-  const key = process.env.OPENCODE_GO_API_KEY || saved?.goKey
-  let item = key ? await goByKey(key).catch(() => ({})) : {}
+  const pasted = dir ? await pastedKey(dir) : ''
+  // OpenCode itself reads OPENCODE_API_KEY, so many computers have only that one.
+  const key = process.env.OPENCODE_GO_API_KEY || pasted || saved?.goKey || process.env.OPENCODE_API_KEY
+  const { refused, ...answer } = key ? await goByKey(key).catch(() => ({})) : {}
+  let item = answer
   let links = saved?.links ?? []
   let reason
   if (!item.windows && jsonCommands) {
@@ -507,9 +520,11 @@ export async function openCodeUsage() {
       connected: true,
       source: 'OpenCode',
       plan: item.plan || ({ 'opencode-go': 'Go', 'opencode-zen': 'Zen' }[consoleLink?.id] ?? ''),
-      error: 'OpenCode is connected but did not report limits. Choose Connect OpenCode to read them from your Console page.',
+      error: refused
+        ? 'OpenCode did not accept the API key. Copy a new key from the OpenCode website and paste it here.'
+        : 'OpenCode is connected but reports no Go limits. If you have a Go plan, paste an API key from the workspace that has the plan.',
     }
   }
   if (!item.connected) item.reason = !saved && ['missing', 'timeout'].includes(reason) ? reason : 'signed-out'
-  return { ...item, links: links.filter((link) => !isConsole(link)) }
+  return { ...item, ...(pasted ? { pasted: true } : {}), links: links.filter((link) => !isConsole(link)) }
 }
