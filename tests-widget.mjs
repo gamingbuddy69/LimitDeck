@@ -54,10 +54,15 @@ class ListWidget extends Stack {
     super()
     fixed(this)
   }
+  async presentMedium() {
+    this.presented = 'medium'
+  }
   async presentLarge() {
     this.presented = 'large'
   }
 }
+// The link that opens the script of the widget in Scriptable.
+const running = 'scriptable:///run/LimitDeck'
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
 async function run(script, { family, screen = [393, 852], parameter = null, inApp = false, more = {} }) {
   let shown
@@ -106,7 +111,7 @@ async function run(script, { family, screen = [393, 852], parameter = null, inAp
     },
     Device: { screenSize: () => ({ width: screen[0], height: screen[1] }), isPad: () => false },
     Script: { setWidget: (widget) => (shown = widget), complete() {} },
-    URLScheme: { forRunningScript: () => 'scriptable:///run/LimitDeck%20WiFi' },
+    URLScheme: { forRunningScript: () => running },
     ...more,
   }
   await new AsyncFunction(...Object.keys(world), `'use strict'\n${script}`)(...Object.values(world))
@@ -207,7 +212,8 @@ const data = {
   },
 }
 const names = ['ChatGPT', 'Claude', 'OpenCode', 'Gemini', 'Copilot', 'Cursor', 'DeepSeek']
-const first = (count) => snapshot(Object.fromEntries(Object.entries(data).slice(0, count)))
+const some = (count) => Object.fromEntries(Object.entries(data).slice(0, count))
+const first = (count) => snapshot(some(count))
 
 // Widget sizes from Apple's Human Interface Guidelines: screen, then small, medium and large.
 const screens = [
@@ -270,7 +276,7 @@ test('the widget parameter selects one plan by its name or its number', async ()
 })
 test('a tap on the iCloud widget runs it in the app, which shows every plan', async () => {
   const widget = await run(template, { family: 'small', more: icloud(first(7)) })
-  assert.equal(widget.url, 'scriptable:///run/LimitDeck%20WiFi')
+  assert.equal(widget.url, running)
   const list = await run(template, { inApp: true, more: icloud(first(7)) })
   assert.equal(list.presented, 'large')
   assert.deepEqual(shownIn(list), names)
@@ -295,7 +301,140 @@ test('the Wi-Fi widget shows every plan and a tap opens the phone page', async (
   // Without the computer the page cannot open, so the tap goes to the script and its pairing.
   const alone = await run(script, { family: 'small', more: phone(() => Promise.reject(Error('offline'))) })
   assert.match(texts(alone).join(' '), /Check pairing or Wi-Fi/)
-  assert.equal(alone.url, 'scriptable:///run/LimitDeck%20WiFi')
+  assert.equal(alone.url, running)
+})
+
+// The Tailscale widget asks the server of the computer. The test of the server in tests-discovery.mjs has the same
+// answer: all fields for the right token, and none without it.
+const host = 'https://computer.example.ts.net'
+const token = '5e'.repeat(32)
+const computer = (data) => (request) =>
+  request.url === host + '/usage' && request.headers.Authorization === 'Bearer ' + token
+    ? { remote: true, data, summary: snapshot(data) }
+    : {}
+const pairing = host + '/#pair=' + token
+// A phone with its Keychain. In the dialog the user types a link, or chooses Cancel if `typed` is null.
+function tailnet(answer, { saved = pairing, typed = null } = {}) {
+  const keychain = new Map(saved ? [['LimitDeck.host.v1', saved]] : [])
+  const phone = { keychain, dialogs: 0 }
+  phone.world = {
+    Keychain: {
+      contains: (name) => keychain.has(name),
+      get: (name) => keychain.get(name),
+      set: (name, value) => void keychain.set(name, value),
+    },
+    Request: class {
+      headers = {}
+      timeoutInterval = 60
+      onRedirect = null
+      constructor(url) {
+        this.url = url
+        fixed(this)
+      }
+      async loadJSON() {
+        return JSON.parse(JSON.stringify(await answer(this)))
+      }
+    },
+    Alert: class {
+      title = ''
+      message = ''
+      constructor() {
+        fixed(this)
+      }
+      addSecureTextField() {}
+      addAction() {}
+      addCancelAction() {}
+      async presentAlert() {
+        phone.dialogs++
+        return typed === null ? -1 : 0
+      }
+      textFieldValue() {
+        return typed
+      }
+    },
+  }
+  return phone
+}
+// The script of LimitDeck 1.4 that is on the phones now. Do not change this file.
+const older = await readFile('fixtures/LimitDeck-1.4.js', 'utf8')
+const tailscale = JSON.parse(await readFile('dist/LimitDeck-Tailscale.scriptable', 'utf8')).script
+for (const family of families)
+  test(`the ${family} Tailscale widget shows every plan, and a tap opens the dashboard`, async () => {
+    for (let count = 1; count <= names.length; count++) {
+      const widget = await run(tailscale, { family, more: tailnet(computer(some(count))).world })
+      const about = `${count} plans: ${texts(widget).join(' | ')}`
+      assert.deepEqual(shownIn(widget), names.slice(0, count), about)
+      assert.equal(widget.url, host + '/?overview')
+    }
+  })
+test('a Tailscale widget from an older LimitDeck still reads the answer of the server', async () => {
+  for (const family of families) {
+    const widget = await run(older, { family, more: tailnet(computer(data)).world })
+    const about = texts(widget).join(' | ')
+    assert.deepEqual(shownIn(widget), names.slice(0, family === 'large' ? 3 : 1), about)
+    for (const limit of ['92%', '61%']) assert.ok(about.includes(limit), limit + ' in ' + about)
+    assert.equal(widget.url, host + '/?overview')
+  }
+})
+test('the Tailscale widget replaces the older script on the phone', async () => {
+  const { name, script } = JSON.parse(await readFile('dist/LimitDeck-Tailscale.scriptable', 'utf8'))
+  // The widgets on the Home Screen find their script by its name.
+  assert.equal(name, 'LimitDeck')
+  // If Scriptable cannot open the file, the user pastes this text.
+  assert.equal(await readFile('dist/LimitDeck-Tailscale.js', 'utf8'), script)
+})
+test('an update of the Tailscale widget keeps the pairing', async () => {
+  const phone = tailnet(computer(data), { saved: null, typed: pairing })
+  await run(older, { inApp: true, more: phone.world })
+  assert.deepEqual(shownIn(await run(tailscale, { family: 'small', more: phone.world })), names)
+  assert.equal(phone.dialogs, 1)
+})
+test('the Tailscale widget asks for the link in the app and saves it only if the computer accepts it', async () => {
+  const pair = async (saved, typed) => {
+    const phone = tailnet(computer(data), { saved, typed })
+    const widget = await run(tailscale, { inApp: true, more: phone.world })
+    assert.deepEqual([phone.dialogs, widget.presented], [1, 'large'])
+    return [phone.keychain.get('LimitDeck.host.v1'), shownIn(widget).length]
+  }
+  const wrong = host + '/#pair=' + '00'.repeat(32)
+  assert.deepEqual(await pair(null, ` ${pairing}\n`), [pairing, 7])
+  assert.deepEqual(await pair(wrong, pairing), [pairing, 7])
+  // A wrong link does not replace the good one.
+  for (const typed of [wrong, 'https://computer.example.com/#pair=' + token, token])
+    assert.deepEqual(await pair(pairing, typed), [pairing, 0], typed)
+  // An empty field and Cancel keep the link.
+  for (const typed of ['', null]) assert.deepEqual(await pair(pairing, typed), [pairing, 7])
+  assert.deepEqual(await pair(null, null), [undefined, 0])
+})
+test('the Tailscale widget sends its token only to the computer', async () => {
+  let sent
+  const { world } = tailnet((request) => computer(data)((sent = request)))
+  await run(tailscale, { family: 'small', more: world })
+  assert.equal(sent.url, host + '/usage')
+  assert.equal(sent.onRedirect(), null)
+})
+test('without a reading the Tailscale widget says what to do, and a tap opens the script', async () => {
+  const says = async (answer, saved) => {
+    const phone = tailnet(answer, { saved })
+    const widget = await run(tailscale, { family: 'small', more: phone.world })
+    // iOS shows no dialog for a widget.
+    assert.equal(phone.dialogs, 0)
+    assert.equal(widget.url, running)
+    return texts(widget)[1]
+  }
+  assert.equal(await says(computer(data), null), 'Pair in Scriptable')
+  for (const link of [host, host + '/#pair=' + '00'.repeat(32)])
+    assert.equal(await says(computer(data), link), 'Check pairing link')
+  assert.equal(await says(() => Promise.reject(Error('offline'))), 'Check Tailscale')
+  // The server of an older LimitDeck sends no summary.
+  assert.equal(await says(() => ({ remote: true, data })), 'Update LimitDeck')
+})
+test('a widget keeps its plan if its parameter has a name from the first instructions', async () => {
+  const show = async (parameter) =>
+    shownIn(await run(tailscale, { family: 'small', parameter, more: tailnet(computer(data)).world }))
+  assert.deepEqual(await show('codex'), ['ChatGPT'])
+  assert.deepEqual(await show('claude'), ['Claude'])
+  assert.deepEqual(await show('Go'), ['OpenCode'])
 })
 test('the widget reads the summary of an older LimitDeck', async () => {
   const { more, ...old } = first(7)

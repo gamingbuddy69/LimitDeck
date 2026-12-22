@@ -126,7 +126,7 @@ On Windows, **Start on Windows.cmd** (or `npm run widget`) opens the tray widget
 | `npm test` | Build phone assets and run the local test suite |
 | `npm run build:windows` | Package a Windows x64 ZIP using Python 3.11+ with the `python3` command. Install NSIS 3 for the setup EXE |
 | `npm run build:mac` | Build the [universal Mac app](macOS/BUILD.md) on macOS with Xcode Command Line Tools |
-| `npm run build:phone` | Generate the phone viewer, local QR renderer and Scriptable widget |
+| `npm run build:phone` | Generate the phone viewer, local QR renderer and Scriptable widgets |
 
 Build outputs go in `dist/`. Read the [user guide](docs/advanced.md) for shortcuts, CLI setup, SwiftBar and optional Tailscale access.
 

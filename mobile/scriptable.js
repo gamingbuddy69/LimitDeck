@@ -3,6 +3,7 @@ import { hexToBytes } from '@noble/ciphers/utils.js'
 
 // The private link of the phone page, known after the first good reading.
 export let page = ''
+export const advice = 'Check pairing or Wi-Fi'
 export async function load() {
   const id = 'LimitDeck.wifi.v1'
   const incoming = config.runsInApp && args.queryParameters?.pair

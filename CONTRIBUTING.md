@@ -14,7 +14,7 @@ Start with a small, reproducible issue. Include the OS, app version and provider
 | --- | --- |
 | `discovery.mjs`, `usage.mjs` | Provider adapters, normalized limits, local session counts and caching |
 | `server.mjs`, `pairing.mjs`, `phone.mjs` | Dashboard API, opt-in encrypted sharing and optional iCloud export |
-| `public/`, `mobile/` | Desktop pet, isolated page reader, phone viewer and Scriptable client |
+| `public/`, `mobile/` | Desktop pet, isolated page reader, phone viewer and Scriptable clients |
 | `macOS/`, `windows/`, `ios/` | Native hosts and phone extension |
 | `scripts/` | Bundling and packaging |
 

@@ -4,6 +4,7 @@
 
 - All motion on Windows is smooth now. The plans unfold, the views and dialogs change and the card moves at the full frame rate of your screen. LimitDeck draws its card in one clear window that never changes its size, and clicks beside the card reach the program below it.
 - The iPhone widget shows all your plans in each size, also Gemini, Copilot, Cursor and DeepSeek. Before, the small and medium sizes showed one plan. Tap the widget to open the full list. Your phone keeps the old widget until you [download it again](README.md#extra-an-iphone-home-screen-widget).
+- The widget for Tailscale also shows all your plans in each size. It is now built from the same template as the other iPhone widgets, so its file moved from the main folder to **dist/LimitDeck-Tailscale.scriptable**. A widget that is already on your phone continues to work. To see all plans, [get the new file](docs/advanced.md#optional-private-browser-sharing-for-windows-and-iphone).
 - The phone page also shows Gemini, Copilot, Cursor and DeepSeek.
 - On a Mac, **Update the widget** replaces an older LimitDeck widget in Scriptable.
 - After an update, **Start on Windows.cmd** and **Start on Mac.command** also build the new phone page and widget. Before, the phone kept the version from the first start.

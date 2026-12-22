@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { windowsTool, claudeUsageText, savedConnections, openCodeUsage, startTool, stopTool } from './discovery.mjs'
+import { snapshot } from './phone.mjs'
 
 async function folder(t) {
   const dir = await mkdtemp(join(tmpdir(), 'limitdeck-discovery-'))
@@ -135,11 +136,11 @@ test(
 // Run a test against the real server, then stop it. Windows cannot delete the folder while a process uses it,
 // and t.after() hooks run in the order they were added, so the server must stop before the test ends.
 // The path is empty because the user's own tools must not run here: OpenCode leaves a service in the folder.
-async function withServer(dir, check) {
+async function withServer(dir, check, more = {}) {
   const { spawn } = await import('node:child_process')
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PATH'))
   const server = spawn(process.execPath, ['server.mjs'], {
-    env: { ...env, PATH: '', HOME: dir, USERPROFILE: dir, APPDATA: dir, LOCALAPPDATA: dir },
+    env: { ...env, PATH: '', HOME: dir, USERPROFILE: dir, APPDATA: dir, LOCALAPPDATA: dir, ...more },
     stdio: 'ignore',
   })
   const stopped = new Promise((resolve) => server.once('exit', resolve))
@@ -181,6 +182,51 @@ test('the local server answers a widget before slow tools finish', async (t) => 
       'gemini',
       'go',
     ])
+  })
+})
+
+test('a paired phone also gets the summary for its widget, and the summary has nothing private', async (t) => {
+  const { dir, tool } = await folder(t)
+  // This Claude Code tells LimitDeck the name of the account. One session started today.
+  const account = { loggedIn: true, authMethod: 'claude.ai', subscriptionType: 'max', email: 'private@example.com' }
+  const usage = { result: 'Current session: 38% used\nCurrent week (all models): 55% used' }
+  const code = `const [account, usage] = ${JSON.stringify([account, usage])}
+console.log(JSON.stringify(process.argv.includes('/usage') ? usage : account))`
+  if (process.platform === 'win32') {
+    await writeFile(await tool('.local/bin/claude.js'), code)
+    await writeFile(await tool('.local/bin/claude.cmd'), `@"${process.execPath}" "%~dp0claude.js" %*\r\n`)
+  } else await writeFile(await tool('.local/bin/claude'), `#!${process.execPath}\n${code}\n`)
+  await tool('.claude/projects/app/01234567-89ab-cdef-0123-456789abcdef.jsonl')
+  const check = async () => {
+    // Tailscale Serve adds this header to each request from another device.
+    const phone = { 'X-Forwarded-For': '100.64.0.7' }
+    const ask = (headers) => fetch('http://127.0.0.1:4731/usage', { headers })
+    let refused
+    for (let i = 0; i < 60 && !refused; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      refused = await ask(phone).catch(() => null)
+    }
+    assert.equal(refused?.status, 401)
+    assert.deepEqual(await refused.json(), {})
+    const token = await readFile(join(dir, '.limitdeck', 'pairing-key'), 'utf8')
+    const { summary, ...before } = await (await ask({ ...phone, Authorization: 'Bearer ' + token })).json()
+    // Widgets that are already on a phone read these fields.
+    assert.deepEqual(Object.keys(before), ['remote', 'data'])
+    assert.equal(before.remote, true)
+    const { claude } = before.data
+    assert.deepEqual([claude.plan, claude.windows[0].left, claude.windows[1].left], ['Max', 62, 45])
+    assert.equal(claude.sessions.length, 1)
+    assert.ok(summary, 'the answer has the summary')
+    assert.deepEqual(summary, snapshot(before.data, summary.updated))
+    assert.deepEqual([summary.plans[0].name, summary.plans[0].count], ['Claude Max', 1])
+    for (const secret of ['private', token, claude.sessions[0], 'sessions'])
+      assert.ok(!JSON.stringify(summary).includes(secret), 'the summary has no ' + secret)
+    // The page on the computer does not use the summary.
+    assert.equal((await (await ask()).json()).summary, undefined)
+  }
+  await withServer(dir, check, {
+    LIMITDECK_SHARE: 'https://computer.example.ts.net',
+    CLAUDE_CONFIG_DIR: join(dir, '.claude'),
   })
 })
 
