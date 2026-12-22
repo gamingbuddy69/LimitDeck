@@ -217,10 +217,13 @@ test('iPhone setup waits for Scriptable, installs once and stops updates on requ
   await after.change(true, {})
   assert.equal(after.info().problem, '')
   assert.equal(await readFile(installed, 'utf8'), await readFile('macOS/iPhone.js', 'utf8'))
-  await writeFile(installed, 'user script')
-  await after.change(true, {})
-  assert.equal(after.info().problem, 'conflict')
-  assert.equal(await readFile(installed, 'utf8'), 'user script')
+  // The Tailscale widget has the same name and comes from the same template, but it is not an older version.
+  for (const other of ['user script', await readFile('dist/LimitDeck-Tailscale.js', 'utf8')]) {
+    await writeFile(installed, other)
+    await after.change(true, {})
+    assert.equal(after.info().problem, 'conflict')
+    assert.equal(await readFile(installed, 'utf8'), other)
+  }
 })
 
 import { runInNewContext } from 'node:vm'

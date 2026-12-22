@@ -6,7 +6,7 @@ import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { claudeSetup, store } from './claude-setup.mjs'
 import { wifiPairing } from './pairing.mjs'
-import { phoneSync } from './phone.mjs'
+import { phoneSync, snapshot } from './phone.mjs'
 import { collect, recheck, unfinished, validManual, autoConnect } from './usage.mjs'
 import { signIn, signingIn, canSignIn } from './signin.mjs'
 
@@ -158,7 +158,8 @@ const server = createServer(async (req, res) => {
         data,
         ...(partial ? { checking, signingIn: signingIn() } : {}),
         ...(phone ? { phone: phone.info() } : {}),
-        ...(!remote ? { pairing: wifi.info() } : {}),
+        // The phone widget reads the summary. The dashboard and older widgets read the data.
+        ...(remote ? { summary: snapshot(data) } : { pairing: wifi.info() }),
       })
     }
     // The phone dialog asks often whether the phone has arrived. This does not start any tool.

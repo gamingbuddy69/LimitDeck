@@ -222,10 +222,12 @@ async function render() {
   const record = JSON.parse(fm.readString(path))
   if (record.format !== 'limitdeck-icloud-v1') throw Error()
   const all = [...record.plans, ...(record.more || [])]
-  // The widget setting "Parameter" selects one plan by its name or its number.
-  const wanted = String(args.widgetParameter || '')
+  // The widget setting "Parameter" selects one plan by its name or its number. The instructions of the first
+  // Tailscale widget had the names "codex" and "go".
+  const setting = String(args.widgetParameter || '')
     .trim()
     .toLowerCase()
+  const wanted = { codex: 'chatgpt', go: 'opencode' }[setting] || setting
   const one = wanted && (all[wanted - 1] || all.find((plan) => plan.name.toLowerCase().startsWith(wanted)))
   const plans = one ? [one] : all
   const old = (time) => time && Date.now() - time > 3600000

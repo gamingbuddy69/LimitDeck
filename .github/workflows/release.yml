@@ -61,7 +61,7 @@ jobs:
         run: |
           unzip -tq dist/LimitDeck-Windows.zip
           mkdir output
-          cp dist/LimitDeck-Setup.exe dist/LimitDeck-Windows.zip dist/LimitDeck-WiFi.scriptable output/
+          cp dist/LimitDeck-Setup.exe dist/LimitDeck-Windows.zip dist/*.scriptable output/
       - uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.platform }}
