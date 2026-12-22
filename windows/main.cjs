@@ -317,11 +317,14 @@ function updateTrayMenu() {
 }
 
 let home = null
+let waiting = null
 // One call moves and sizes the window, so Windows draws the change once.
 function fitWindow(small, height) {
   const top = small && ![...usageWindows.values()].some((s) => s.page.isVisible())
   if (dashboard.isAlwaysOnTop() !== top) dashboard.setAlwaysOnTop(top, 'floating')
-  if (dashboard.isMaximized()) return
+  // A minimized window has no real position. Give it the new size when it comes back.
+  waiting = dashboard.isMinimized() || dashboard.isMaximized() ? [small, height] : null
+  if (waiting) return
   const old = dashboard.getBounds()
   const [width, tall] = dashboard.getContentSize()
   const next = place({
@@ -390,6 +393,10 @@ async function start() {
       dashboard.hide()
     }
   })
+  for (const back of ['restore', 'unmaximize'])
+    dashboard.on(back, () => {
+      if (waiting) fitWindow(...waiting)
+    })
   dashboard.on('closed', () => {
     dashboard = null
   })

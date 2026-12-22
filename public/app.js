@@ -1609,13 +1609,9 @@ let switching = false,
 const heights = read('heights', {})
 const resized = () =>
   new Promise((resolve) => {
-    const done = () => {
-      clearTimeout(limit)
-      window.removeEventListener('resize', done)
-      requestAnimationFrame(resolve)
-    }
-    const limit = setTimeout(done, 150)
-    window.addEventListener('resize', done)
+    // A hidden window draws no frames, so the time limit must also end the wait for a frame.
+    setTimeout(resolve, 150)
+    window.addEventListener('resize', () => requestAnimationFrame(resolve), { once: true })
   })
 async function showView(small) {
   if (switching) return
