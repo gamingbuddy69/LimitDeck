@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Changing between the cat and the full view is smooth on Windows. The window takes its final size once, stays on the screen, and the cat returns to its old place.
+- All motion on Windows is smooth now. The plans unfold, the views and dialogs change and the card moves at the full frame rate of your screen. LimitDeck draws its card in one clear window that never changes its size, and clicks beside the card reach the program below it.
+- After an update, **Start on Windows.cmd** and **Start on Mac.command** also build the new phone page and widget. Before, the phone kept the version from the first start.
+- LimitDeck on Windows tells you when an older LimitDeck still runs in the background. The local server now also stops when the Task Manager ends the app.
 - **Connect** now uses your normal browser. The built-in LimitDeck window is only an extra option under **Other ways to connect**.
 - OpenCode Go works with the `OPENCODE_API_KEY` that OpenCode itself uses. You can also paste a key in LimitDeck.
 - **Phone** replaces **Devices**: one button shows the QR code, and LimitDeck tells you when the phone arrives or what to check when it does not.
@@ -11,7 +13,7 @@
 - The cat now talks in small pixel speech bubbles: it greets you, comments on the bar you point at and welcomes each new tool. Turn this off with **Settings → Cat talks**.
 - Stroke the cat with the mouse for hearts, or give it a fish (**T**). A row of hearts shows how loved it feels.
 - The cat also naps on the edge of the full view. It wakes when you move and reacts to a tap.
-- Usage bars fill one block at a time, a paw marks the bar you point at, and buttons, tabs and switches have pixel details. All of this respects reduced motion.
+- Usage bars fill smoothly, a paw marks the bar you point at, and buttons, tabs and switches have pixel details. All of this respects reduced motion.
 - **Sign in with browser** connects Claude and ChatGPT with one click in your normal browser.
 - Claude now works with only the Claude desktop app: LimitDeck finds the Claude Code copy inside it on Windows and reads plan usage from Claude Code itself. The terminal status line is now a fallback.
 - Fixed OpenCode detection. Current OpenCode versions have no JSON sign-in list, so LimitDeck reads the sign-in file and uses the saved Go key.

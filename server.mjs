@@ -23,6 +23,7 @@ let token
 const publicFiles = {
   'index.html': 'text/html',
   'app.js': 'text/javascript',
+  'glass.js': 'text/javascript',
   'usage-page.js': 'text/javascript',
   'icons.svg': 'image/svg+xml',
   'mark.svg': 'image/svg+xml',
@@ -91,9 +92,16 @@ function present(data) {
 }
 if (desktop) {
   const parent = process.ppid
-  setInterval(() => {
-    if (process.ppid !== parent || process.ppid === 1) process.exit(0)
-  }, 3000).unref()
+  const gone = () => {
+    if (process.ppid !== parent || process.ppid === 1) return true
+    // Windows does not change the number when the parent ends, so look for the process itself.
+    try {
+      return !process.kill(parent, 0)
+    } catch (e) {
+      return e.code === 'ESRCH'
+    }
+  }
+  setInterval(() => gone() && process.exit(0), 3000).unref()
 }
 if (!preview) {
   const sync = async () => {

@@ -214,6 +214,73 @@ test('a damaged readings file does not stop the server, and the next save repair
   }
 })
 
+test('the server sends each module that the page imports', async (t) => {
+  const { dir } = await folder(t)
+  const app = await readFile(new URL('./public/app.js', import.meta.url), 'utf8')
+  const modules = [...app.matchAll(/import\('\.(\/[\w-]+\.js)'\)|from '\.(\/[\w-]+\.js)'/g)].map((m) => m[1] ?? m[2])
+  assert.ok(modules.length)
+  await withServer(dir, async (server) => {
+    for (const path of modules) {
+      let reply
+      for (let i = 0; i < 60 && !reply && server.exitCode === null; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        reply = await fetch('http://127.0.0.1:4731' + path).catch(() => null)
+      }
+      assert.equal(reply?.status, 200, path)
+      assert.equal(reply.headers.get('content-type'), 'text/javascript')
+    }
+  })
+})
+
+test('the server stops when the app that started it is gone', async (t) => {
+  const { dir } = await folder(t)
+  const { spawn } = await import('node:child_process')
+  // The app starts the server and is then ended by the Task Manager, so it cannot stop the server itself.
+  const start = `const server = require('node:child_process').spawn(process.execPath, ['server.mjs', '--windows'], { stdio: 'ignore' })
+    console.log(server.pid)
+    setInterval(() => {}, 1000)`
+  const env = { ...process.env, HOME: dir, USERPROFILE: dir, APPDATA: dir, LOCALAPPDATA: dir }
+  const app = spawn(process.execPath, ['-e', start], { env, stdio: ['ignore', 'pipe', 'inherit'] })
+  const pid = Number(await new Promise((resolve) => app.stdout.once('data', resolve)))
+  const runs = () => {
+    try {
+      return process.kill(pid, 0)
+    } catch {
+      return false
+    }
+  }
+  t.after(() => runs() && process.kill(pid))
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  let ready = false
+  for (let i = 0; i < 60 && !ready; i++) {
+    await wait(100)
+    ready = await fetch('http://127.0.0.1:4731/').then(
+      (r) => r.ok,
+      () => false,
+    )
+  }
+  assert.ok(ready)
+  app.kill('SIGKILL')
+  for (let i = 0; i < 60 && runs(); i++) await wait(100)
+  assert.equal(runs(), false)
+})
+
+test('the Windows app does not use the server of an older LimitDeck', async () => {
+  const main = await readFile(new URL('./windows/main.cjs', import.meta.url), 'utf8')
+  // An older server that still runs does not send the module that draws the card, so the window would stay empty.
+  const start = main.slice(main.indexOf('async function startServer('), main.indexOf('function makeTrayIcon('))
+  assert.match(start, /fetch\(`\$\{ORIGIN\}\/glass\.js`/)
+  assert.match(start, /Another LimitDeck/)
+})
+
+test('the launchers build the phone files at each start, so an update also reaches the phone', async () => {
+  for (const file of ['Start on Mac.command', 'Start on Windows.cmd']) {
+    const text = await readFile(new URL('./' + encodeURIComponent(file), import.meta.url), 'utf8')
+    const line = text.split(/\r?\n/).find((line) => line.includes('build:phone'))
+    assert.match(line, /^if .*node_modules.esbuild\b/, file)
+  }
+})
+
 test('the Windows app listens for messages before it loads the page', async () => {
   const main = await readFile(new URL('./windows/main.cjs', import.meta.url), 'utf8')
   const listens = main.indexOf("ipcMain.on('deck-message'")
@@ -249,17 +316,67 @@ test('OpenCode uses a pasted key or OPENCODE_API_KEY, and says when a key is ref
   assert.match((await openCodeUsage(dir)).error, /did not accept the API key/)
 })
 
-test('the window keeps on the screen and the cat returns to its place', async () => {
-  const { place } = (await import('./windows/place.cjs')).default
-  const area = { x: 0, y: 0, width: 1920, height: 1032 }
-  const frame = { width: 16, height: 39 }
-  const small = { x: 1380, y: 700, width: 516, height: 287 }
-  const big = place({ old: small, area, frame, compact: false, height: 814, home: null })
-  assert.deepEqual(big, { x: 1920 - 786, y: 1032 - 853, width: 786, height: 853 })
-  assert.deepEqual(place({ old: big, area, frame, compact: true, height: 248, home: { small, big } }), small)
-  // A big window that the user moved stays where it is.
-  const moved = { ...big, x: 200, y: 100 }
-  const back = place({ old: moved, area, frame, compact: true, height: 248, home: { small, big } })
-  assert.deepEqual([back.x, back.y], [200, 100])
-  assert.equal(place({ old: small, area, frame, compact: false, height: 5000, home: null }).height, 1032)
+test('the clear window fills the free screen area, but never the complete screen', async () => {
+  const { pane } = (await import('./windows/glass.cjs')).default
+  const bounds = { x: 0, y: 0, width: 1920, height: 1080 }
+  const workArea = { x: 0, y: 0, width: 1920, height: 1032 }
+  assert.deepEqual(pane({ bounds, workArea }), workArea)
+  // Without a taskbar, one line stays free. Windows treats a window over the complete screen as a full-screen game.
+  assert.deepEqual(pane({ bounds, workArea: bounds }), { ...bounds, height: 1079 })
+  const second = { x: 1920, y: -200, width: 2560, height: 1440 }
+  assert.deepEqual(pane({ bounds: second, workArea: second }), { ...second, height: 1439 })
+})
+
+test('the clear window never hides the programs below it', async () => {
+  const { cut } = (await import('./windows/glass.cjs')).default
+  const size = { width: 1920, height: 1032 }
+  const has = (shape, x, y) => shape.some((r) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height)
+  // Chrome and similar programs stop when one plain rectangle covers them, so each shape needs cut corners.
+  for (const area of [
+    [700, 300, 500, 318],
+    [0, 0, 1920, 1032],
+    [1420.5, 714.2, 499.5, 317.8],
+    [-40, -40, 60, 60],
+    [1915, 1030, 500, 300],
+  ]) {
+    const shape = cut(area, size)
+    assert.equal(shape.length, 2)
+    const left = Math.min(...shape.map((r) => r.x))
+    const top = Math.min(...shape.map((r) => r.y))
+    const right = Math.max(...shape.map((r) => r.x + r.width))
+    const bottom = Math.max(...shape.map((r) => r.y + r.height))
+    for (const [x, y] of [
+      [left, top],
+      [right - 1, top],
+      [left, bottom - 1],
+      [right - 1, bottom - 1],
+    ]) {
+      assert.ok(!has(shape, x, y), `corner ${x},${y} of ${area}`)
+    }
+    assert.ok(has(shape, left + 1, top) && has(shape, left, top + 1) && has(shape, right - 1, bottom - 2))
+    assert.ok(left >= 0 && top >= 0 && right <= size.width && bottom <= size.height)
+    for (const r of shape) for (const n of Object.values(r)) assert.ok(Number.isInteger(n) && n >= 0)
+  }
+  // A part of a pixel counts, so nothing of the card is cut off.
+  const [wide, tall] = cut([10.6, 20.6, 100, 50], size)
+  assert.deepEqual([tall.x, wide.y, tall.x + tall.width, wide.y + wide.height], [10, 20, 111, 71])
+  const main = await readFile(new URL('./windows/main.cjs', import.meta.url), 'utf8')
+  assert.ok(main.includes('setShape('))
+  assert.equal(main.split('setShape(').length, main.split('setShape(cut(').length)
+})
+
+test('the card keeps on the screen and the cat returns to its place', async () => {
+  const { land, union, inside } = await import('./public/glass.js')
+  const room = { width: 1920, height: 1032 }
+  const spot = { x: 1380, y: 700 }
+  const small = { width: 500, height: 318 }
+  assert.deepEqual(land(spot, small, room), spot)
+  // The full view needs more room, so it moves up and to the left. The place of the cat does not change.
+  assert.deepEqual(land(spot, { width: 770, height: 895.4 }, room), { x: 1150, y: 136 })
+  assert.deepEqual(land(spot, small, room), spot)
+  assert.deepEqual(land({ x: -90, y: -5 }, small, room), { x: 0, y: 0 })
+  // On a very small screen the top left corner stays visible.
+  assert.deepEqual(land(spot, { width: 770, height: 895 }, { width: 640, height: 480 }), { x: 0, y: 0 })
+  assert.deepEqual(union([10, 20, 30, 40], [0, 50, 10, 100]), [0, 20, 40, 130])
+  assert.ok(inside([10, 20, 30, 40], [10, 20, 30, 40]) && !inside([10, 20, 30, 41], [10, 20, 30, 40]))
 })

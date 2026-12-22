@@ -83,6 +83,16 @@ const bridge = window.webkit?.messageHandlers?.deck
 let phone = null,
   pairing = null
 if (bridge) document.documentElement.classList.add('desktop')
+// On Windows, the page draws its own card in a clear window.
+const glass =
+  bridge && location.search.includes('glass')
+    ? (await import('./glass.js')).openGlass({
+        panel,
+        modal,
+        post: (message) => bridge.postMessage(message),
+        fold: () => expanded && dismiss(),
+      })
+    : null
 const floating = location.search.includes('floating')
 if (floating) document.documentElement.classList.add('floating')
 const prefs = read('prefs', { interval: 5, clock: false })
@@ -487,17 +497,12 @@ function playYarn() {
   const contact = ballX - start - pixel * 35
   const travel = Math.max(25, stage.clientWidth - ballX - Math.max(120, stage.clientWidth * 0.31))
   const started = performance.now()
-  let last = -1
   const unit = (n) => Math.min(1, Math.max(0, n))
   const arc = (t) => 4 * t * (1 - t)
   function frame(now) {
     if (!stage.isConnected || reduced.matches || now - started >= 3000) return clearTricks()
     chaseFrame = requestAnimationFrame(frame)
-    // Quantize poses to 16 fps to match the hand-drawn pixel grid.
-    const tick = Math.floor(Math.max(0, now - started) * 0.016)
-    if (tick === last) return
-    last = tick
-    const t = tick / 16
+    const t = Math.max(0, now - started) / 1000
     let catX = 0,
       lift = 0,
       yarnX = 0,
@@ -528,7 +533,7 @@ function playYarn() {
       catX = (contact + travel) * (1 - back)
       lift = pixel * (back < 0.5 ? 5 : 2) * arc((back * 2) % 1)
     }
-    const stride = lift > 0 ? [0, 1, 2, 1, 0, -1, -2, -1][tick % 8] : 0
+    const stride = lift > 0 ? 2 * Math.sin(4 * Math.PI * t) : 0
     const set = (key, value) => stage.style.setProperty('--' + key, value)
     set('cat-x', Math.round(catX) + 'px')
     set('cat-y', Math.round(-lift) + 'px')
@@ -654,6 +659,9 @@ layer.setAttribute('aria-hidden', 'true')
 document.body.append(layer)
 function puff(x, y, shape, count = 1, size = 14, spread = 26) {
   if (reduced.matches || layer.childElementCount > 40) return
+  const origin = layer.getBoundingClientRect()
+  x -= origin.left
+  y -= origin.top
   for (let i = 0; i < count; i++) {
     const [box, path] = shapes[shape]
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -669,7 +677,7 @@ function puff(x, y, shape, count = 1, size = 14, spread = 26) {
         { transform: to, opacity: 1, offset: 0.7 },
         { transform: to, opacity: 0 },
       ],
-      { duration: count === 1 ? 900 : 480, easing: 'steps(9)' },
+      { duration: count === 1 ? 900 : 480, easing: 'ease-out' },
     ).onfinish = () => svg.remove()
   }
 }
@@ -697,14 +705,14 @@ function feed() {
   const cat = query('.cat').getBoundingClientRect()
   const dx = cat.left + (cat.width * 11) / 44 - from.left - from.width / 2
   const dy = cat.top + (cat.height * 16) / 21 - from.top - from.height / 2
-  // The toss is an arc on the pixel grid; the fish shrinks into the open mouth.
+  // The toss is an arc; the fish shrinks into the open mouth.
   const frames = Array.from({ length: 11 }, (_, i) => {
     const t = i / 10
     return {
-      transform: `translate(${Math.round(dx * t)}px, ${Math.round(dy * t - 104 * t * (1 - t))}px) rotate(${-30 * i}deg) scale(${t > 0.85 ? 0.6 : 1})`,
+      transform: `translate(${dx * t}px, ${dy * t - 104 * t * (1 - t)}px) rotate(${-30 * i}deg) scale(${t > 0.85 ? 0.6 : 1})`,
     }
   })
-  fish.animate(frames, { duration: 560, easing: 'steps(1)', fill: 'forwards' }).onfinish = (done) => {
+  fish.animate(frames, { duration: 560, fill: 'forwards' }).onfinish = (done) => {
     fish.style.visibility = 'hidden'
     done.target.cancel()
     say(pick(['nom nom nom', 'yum! fish!', 'best day ever']))
@@ -719,7 +727,7 @@ function feed() {
           { transform: 'translateY(8px)', opacity: 0 },
           { transform: 'none', opacity: 1 },
         ],
-        { duration: 300, easing: 'steps(3)' },
+        { duration: 300, easing: 'ease-out' },
       )
     }, 1900)
   }
@@ -755,7 +763,7 @@ panel.addEventListener('pointerover', (e) => {
   talkedAbout = row?.dataset.meter
   if (row) talk = setTimeout(() => say(aboutMeter(row.dataset)), 160)
 })
-// Fill a bar from its last value, one block at a time.
+// Fill a bar from its last value.
 const levels = new Map()
 function fillMeters() {
   for (const row of panel.querySelectorAll('[data-meter]')) {
@@ -769,7 +777,7 @@ function fillMeters() {
     if (!reduced.matches)
       row
         .querySelector('.fill')
-        ?.animate([{ width: (before ?? 0) + '%' }, { width: n + '%' }], { duration: 640, easing: 'steps(16)' })
+        ?.animate([{ width: (before ?? 0) + '%' }, { width: n + '%' }], { duration: 640, easing: 'ease-in-out' })
   }
 }
 // The first complete check sets the known tools. A tool that connects later gets a welcome.
@@ -862,24 +870,31 @@ function dismiss() {
   reveal(false)
 }
 const hoverArea = floating ? document.body : panel
+// The title bar of the Windows card does not open the list, but an open list stays open while you use the bar.
+const stayArea = glass ? document.body : hoverArea
 hoverArea.addEventListener('pointerenter', (e) => {
   clearTimeout(leaveTimer)
   if (e.pointerType === 'mouse' && !suppressHover) reveal(true)
 })
-hoverArea.addEventListener('pointerleave', (e) => {
-  suppressHover = false
-  if (e.pointerType !== 'mouse') return
+function leave() {
+  clearTimeout(leaveTimer)
   leaveTimer = setTimeout(() => {
-    if (!hoverArea.matches(':hover') && !panel.querySelector(':focus-visible')) reveal(false)
+    if (!stayArea.matches(':hover') && !panel.querySelector(':focus-visible')) reveal(false)
   }, 240)
+}
+stayArea.addEventListener('pointerleave', (e) => {
+  suppressHover = false
+  if (e.pointerType === 'mouse') leave()
 })
+// The card gets smaller when a dialog closes, so the pointer can be outside it then.
+if (glass) modal.addEventListener('close', leave)
 panel.addEventListener('focusout', () => {
   requestAnimationFrame(() => {
     if (expanded && !panel.contains(document.activeElement) && !panel.matches(':hover')) reveal(false)
   })
 })
 document.addEventListener('pointerdown', (e) => {
-  if (expanded && !panel.contains(e.target)) dismiss()
+  if (expanded && !panel.contains(e.target) && !e.target.closest('.titleBar')) dismiss()
 })
 function feature(id) {
   preferred = id
@@ -892,7 +907,9 @@ function render() {
   const focusKey = focused?.closest('main')
     ? ['action', 'tab', 'filter', 'session', 'plan'].find((k) => focused.dataset[k])
     : null
-  const scroll = query('.scroll')?.scrollTop || 0
+  // Long lists keep their place when new data arrives.
+  const lists = ['.scroll', `#view[data-view="${tab}"]`, '#others > div']
+  const places = lists.map((list) => query(list)?.scrollTop)
   const awake = compact ? expanded : panel.matches('.full.awake')
   panel.className = (compact ? 'compact' : 'full') + (awake ? ' awake' : '')
   const mode = demo ? 'demo data' : 'my data'
@@ -918,7 +935,7 @@ function render() {
     <nav aria-label="Usage">
       ${tabs.map((t, j) => `<button class="tab ${j === tab ? 'active' : ''}" data-tab="${j}" aria-pressed="${j === tab}">${t}</button>`).join('')}
     </nav>
-    <div id="view">${tab === 0 ? overviewPage() : tab === 1 ? sessions() : connections()}</div>
+    <div id="view" data-view="${tab}">${tab === 0 ? overviewPage() : tab === 1 ? sessions() : connections()}</div>
     <footer>${controls.join('<span aria-hidden="true">·</span>')}</footer>`
     const box = query('#page')
     if (box) box.innerHTML = page
@@ -926,12 +943,17 @@ function render() {
   }
   nameCat(query('.perch'))
   fillMeters()
-  if (query('.scroll')) query('.scroll').scrollTop = scroll
+  lists.forEach((list, i) => {
+    if (places[i] && query(list)) query(list).scrollTop = places[i]
+  })
   if (focusKey) query(`[data-${focusKey}="${focused.dataset[focusKey]}"]`)?.focus({ preventScroll: true })
 }
 function dialog(title, body) {
   modal.innerHTML = `<div class="spread top"><h2>${title}</h2>${command('close', 'esc', 'close')}</div>${body}`
-  if (!modal.open) modal.showModal()
+  if (modal.open) return
+  // A modal dialog covers the complete clear window and locks its title bar, so the card holds its own dialog.
+  if (glass) modal.show()
+  else modal.showModal()
 }
 function settings() {
   dialog(
@@ -1485,6 +1507,7 @@ document.addEventListener('click', (e) => {
     const b = modal.getBoundingClientRect()
     if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) modal.close()
   }
+  if (glass && modal.open && e.target === document.body) modal.close()
   const btn = e.target.closest('button')
   if (!btn) return
   const d = btn.dataset
@@ -1602,7 +1625,7 @@ document.addEventListener('click', (e) => {
       break
   }
 })
-// Change between the pet and the full view. A desktop window takes its final size first, while the page is
+// Change between the pet and the full view. The Mac window takes its final size first, while the page is
 // hidden, and the new view then fades in. Drawing the full page in the small window gave two visible jumps.
 let switching = false,
   sizeWindow = () => {}
@@ -1616,6 +1639,13 @@ const resized = () =>
 async function showView(small) {
   if (switching) return
   const change = small !== compact
+  if (glass && change)
+    return glass.morph(() => {
+      expanded = false
+      compact = small
+      suppressHover = panel.matches(':hover')
+      render()
+    })
   expanded = false
   compact = small
   levels.clear()
@@ -1707,7 +1737,7 @@ schedule()
 refresh()
 
 // AppKit sizes the floating panel to its contents while keeping the cat's perch fixed.
-if (bridge) {
+if (bridge && !glass) {
   let last = ''
   // Returns true when the window gets a new size. A given height is a forecast from the last time.
   sizeWindow = (forecast) => {
@@ -1739,6 +1769,8 @@ if (bridge) {
   })
   new ResizeObserver(follow).observe(panel)
   new MutationObserver(follow).observe(modal, { attributes: true, attributeFilter: ['open'] })
+}
+if (bridge) {
   document.addEventListener('click', (event) => {
     const link = event.target.closest('a')
     if (link && link.protocol === 'https:') {
