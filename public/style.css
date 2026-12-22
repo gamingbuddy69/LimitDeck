@@ -571,6 +571,7 @@ main.compact {
   overflow: visible;
   left: 0;
 }
+/* The sleeping cat moves in small steps, which saves power. All motion that you start is smooth. */
 .cat .head {
   animation: nap 3.8s steps(2) infinite;
   transform-origin: 11px 18px;
@@ -584,7 +585,7 @@ main.compact {
   animation: breathe 3.8s steps(3) infinite;
 }
 .cat .tail {
-  animation: swish 4.5s steps(4) infinite;
+  animation: swish 4.5s steps(10) infinite;
   transform-origin: 24px 17px;
 }
 .cat .sleep path {
@@ -601,19 +602,19 @@ main.compact {
 }
 .awake .catStage:not([data-trick]) .alert {
   display: block;
-  animation: notice 0.94s steps(4) both;
+  animation: notice 0.94s ease-out both;
 }
 .awake .cat .head {
-  animation: stretch 0.7s steps(4) both;
+  animation: stretch 0.7s ease-in-out both;
 }
 .awake .cat .haunch {
-  animation: arch 0.7s steps(4);
+  animation: arch 0.7s ease-in-out;
 }
 .awake .cat .leftPaw {
-  animation: reach 0.7s steps(4);
+  animation: reach 0.7s ease-in-out;
 }
 .awake .cat .rightPaw {
-  animation: reach 0.63s 0.06s steps(4);
+  animation: reach 0.63s 0.06s ease-in-out;
 }
 .awake .cat .openEyes {
   display: block;
@@ -621,6 +622,7 @@ main.compact {
 }
 .awake .cat .tail {
   animation-duration: 1.45s;
+  animation-timing-function: ease-in-out;
 }
 .yarn {
   width: 4.2em;
@@ -649,7 +651,7 @@ main.compact {
   color: #fff;
 }
 .catStage:not([data-trick='chase']) .yarn:is(:hover, :focus-visible) .ball {
-  animation: tease 0.58s steps(4) infinite;
+  animation: tease 0.58s ease-in-out infinite;
 }
 @keyframes tease {
   50% {
@@ -786,19 +788,19 @@ main.compact {
   display: block;
 }
 .catStage[data-trick='purr'] .cat .head {
-  animation: nuzzle 0.68s steps(5) 2;
+  animation: nuzzle 0.68s ease-in-out 2;
 }
 .catStage[data-trick='purr'] .cat .leftPaw {
-  animation: knead 0.44s steps(3) 3;
+  animation: knead 0.44s ease-in-out 3;
 }
 .catStage[data-trick='purr'] .cat .rightPaw {
-  animation: knead 0.44s 0.22s steps(3) 3;
+  animation: knead 0.44s 0.22s ease-in-out 3;
 }
 .catStage[data-trick='purr'] .love {
   display: block;
 }
 .love use {
-  animation: hearts 1.1s steps(11) both;
+  animation: hearts 1.1s ease-out both;
 }
 .love use:nth-child(2) {
   animation-delay: 0.25s;
@@ -844,13 +846,13 @@ main.compact {
   bottom: 70%;
   font-size: 0.87em;
   font-weight: 750;
-  animation: chirp 1.4s steps(5) both;
+  animation: chirp 1.4s ease-out both;
   pointer-events: none;
 }
 .catStage[data-trick='wave'] .wavePaw {
   display: block;
   transform-origin: 19px 17px;
-  animation: wave 0.34s steps(4) 4;
+  animation: wave 0.34s ease-in-out 4;
 }
 .catStage[data-trick='wave'] .cat .head {
   animation: none;
@@ -882,7 +884,7 @@ main.compact {
 }
 .catStage[data-trick='hop'] .lounging {
   transform-origin: 15px 18px;
-  animation: hop 1.04s steps(5);
+  animation: hop 1.04s ease-in-out;
 }
 .catStage[data-trick='hop'] .openEyes {
   display: block;
@@ -892,7 +894,7 @@ main.compact {
 }
 .catStage[data-trick='hop'] .stars {
   display: block;
-  animation: twinkle 1.05s steps(4) both;
+  animation: twinkle 1.05s ease-in-out both;
   transform-origin: 17px 12px;
 }
 @keyframes hop {
@@ -928,10 +930,10 @@ main.compact {
   }
 }
 .catStage[data-trick='wash'] .cat .rightPaw {
-  animation: wash 0.65s steps(4) 3;
+  animation: wash 0.65s ease-in-out 3;
 }
 .catStage[data-trick='wash'] .cat .head {
-  animation: lick 0.65s steps(3) 3;
+  animation: lick 0.65s ease-in-out 3;
 }
 @keyframes wash {
   0%,
@@ -980,18 +982,18 @@ main.compact {
   display: none;
 }
 .catStage[data-trick='yawn'] .cat .head {
-  animation: yawnHead 2.4s steps(3) both;
+  animation: yawnHead 2.4s ease-in-out both;
 }
 .catStage[data-trick='yawn'] .cat .yawnMouth {
   display: block;
   transform-origin: 11px 15px;
-  animation: gape 2.4s steps(3) both;
+  animation: gape 2.4s ease-in-out both;
 }
 .catStage[data-trick='yawn'] .cat :is(.ear, .earR) {
-  animation: earsBack 2.4s steps(2) both;
+  animation: earsBack 2.4s ease-in-out both;
 }
 .catStage[data-trick='yawn'] .cat :is(.leftPaw, .rightPaw) {
-  animation: yawnReach 2.4s steps(2) both;
+  animation: yawnReach 2.4s ease-in-out both;
 }
 @keyframes yawnHead {
   0%,
@@ -1050,16 +1052,16 @@ main.compact {
 
 /* Sneeze: "ah... ah..." wind-up, then a snap and a puff */
 .catStage[data-trick='sneeze'] .cat .head {
-  animation: sneezeHead 1.8s steps(2) both;
+  animation: sneezeHead 1.8s ease-in-out both;
 }
 .catStage[data-trick='sneeze'] .cat .ear {
-  animation: sneezeEar 1.8s steps(1) both;
+  animation: sneezeEar 1.8s ease-in-out both;
 }
 .catStage[data-trick='sneeze'] .cat .puff {
   display: block;
 }
 .catStage[data-trick='sneeze'] .cat .puff use {
-  animation: puff 1.8s steps(3) both;
+  animation: puff 1.8s ease-out both;
 }
 .catStage[data-trick='sneeze'] .cat .puff use:nth-child(1) {
   --dx: -3px;
@@ -1072,7 +1074,7 @@ main.compact {
 }
 .catStage[data-trick='sneeze'] .achoo {
   display: block;
-  animation: sayLate 1.8s steps(4) both;
+  animation: sayLate 1.8s ease-out both;
 }
 @keyframes sneezeHead {
   0%,
@@ -1154,25 +1156,25 @@ main.compact {
   animation: watch 3.6s steps(1) both;
 }
 .catStage[data-trick='flutter'] .cat .head {
-  animation: track 3.6s steps(2) both;
+  animation: track 3.6s ease-in-out both;
 }
 .catStage[data-trick='flutter'] .cat .alert {
   display: block;
-  animation: notice 0.94s steps(4) both;
+  animation: notice 0.94s ease-out both;
 }
 .catStage[data-trick='flutter'] .cat .butterfly {
   display: block;
-  animation: flyBy 3.6s steps(3) both;
+  animation: flyBy 3.6s ease-in-out both;
 }
 .catStage[data-trick='flutter'] .cat .wings {
   transform-box: fill-box;
   transform-origin: center;
-  animation: flap 0.24s steps(1) infinite;
+  animation: flap 0.24s ease-in-out infinite;
 }
 .catStage[data-trick='flutter'] .cat .wavePaw {
   display: block;
   transform-origin: 19px 17px;
-  animation: swat 3.6s steps(1) both;
+  animation: swat 3.6s ease-in-out both;
 }
 .catStage[data-trick='flutter'] .cat .rightPaw {
   animation: pawAway 3.6s steps(1) both;
@@ -1268,10 +1270,13 @@ main.compact {
     opacity: 1;
     transform: rotate(10deg);
   }
-  82%,
+  82% {
+    opacity: 1;
+    transform: rotate(-8deg);
+  }
+  82.1%,
   100% {
     opacity: 0;
-    transform: none;
   }
 }
 @keyframes pawAway {
@@ -1300,21 +1305,21 @@ main.compact {
   animation: dart 2.6s steps(1) both;
 }
 .catStage[data-trick='worry'] .cat :is(.ear, .earR) {
-  animation: flatten 2.6s steps(2) both;
+  animation: flatten 2.6s ease-in-out both;
 }
 .catStage[data-trick='worry'] .cat .head {
-  animation: cower 2.6s steps(2) both;
+  animation: cower 2.6s ease-in-out both;
 }
 .catStage[data-trick='worry'] .cat .sweat {
   display: block;
-  animation: drip 2.6s steps(4) both;
+  animation: drip 2.6s ease-in both;
 }
 .catStage[data-trick='worry'] .lounging {
-  animation: shiver 2.6s steps(1) both;
+  animation: shiver 2.6s ease-in-out both;
 }
 .catStage[data-trick='worry'] .eep {
   display: block;
-  animation: sayEarly 2.6s steps(4) both;
+  animation: sayEarly 2.6s ease-out both;
 }
 @keyframes dart {
   0%,
@@ -1429,25 +1434,25 @@ main.compact {
   display: block;
 }
 .catStage[data-trick='bow'] .cat .head {
-  animation: bowHead 1.9s steps(2) both;
+  animation: bowHead 1.9s ease-in-out both;
 }
 .catStage[data-trick='bow'] .cat :is(.leftPaw, .rightPaw) {
-  animation: bowPaws 1.9s steps(2) both;
+  animation: bowPaws 1.9s ease-in-out both;
 }
 .catStage[data-trick='bow'] .cat .haunch {
-  animation: bowRear 1.9s steps(2) both;
+  animation: bowRear 1.9s ease-in-out both;
 }
 .catStage[data-trick='bow'] .cat .tail {
-  animation: wag 0.28s steps(2) 4 0.4s;
+  animation: wag 0.28s ease-in-out 4 0.4s;
 }
 .catStage[data-trick='bow'] .lounging {
   transform-origin: 15px 18px;
-  animation: bounce 1.9s steps(3) both;
+  animation: bounce 1.9s ease-in-out both;
 }
 .catStage[data-trick='bow'] .stars {
   display: block;
   transform-origin: 17px 12px;
-  animation: twinkle 0.8s 1.1s steps(4) both;
+  animation: twinkle 0.8s 1.1s ease-in-out both;
 }
 @keyframes bowHead {
   0%,
@@ -1517,7 +1522,7 @@ main.compact {
 }
 .runner .runTail {
   transform-origin: 12px 12px;
-  animation: wag 0.38s steps(4) infinite;
+  animation: wag 0.38s ease-in-out infinite;
 }
 .runner .hindLegs {
   transform: translateX(var(--stride, 0px));
@@ -1933,9 +1938,61 @@ button:disabled {
     display: none;
   }
 }
-.pairCode {display:block; width:min(235px,75%); margin:16px auto; image-rendering:pixelated;}
+.desktop main {
+  transition: opacity 0.16s ease-out;
+}
+.desktop.switching main {
+  opacity: 0;
+  transition: none;
+}
+.desktop dialog[open] {
+  animation: appear 0.16s ease-out;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+dialog ol,
+dialog ul {
+  margin: 0.8em 0;
+  padding-left: 2.4ch;
+}
+dialog li + li {
+  margin-top: 0.45em;
+}
+.pairing {
+  display: flex;
+  align-items: center;
+  gap: 1.4em;
+}
+.pairing ol {
+  flex: 1;
+}
+.pairCode {
+  display: block;
+  width: 190px;
+  image-rendering: pixelated;
+}
+#phoneStatus {
+  border: 1px solid #aaa;
+  padding: 0.5em 1ch;
+}
+#phoneStatus.waiting {
+  border-style: dashed;
+  border-color: #666;
+  color: #aaa;
+}
+@media (max-width: 480px) {
+  .pairing {
+    display: block;
+  }
+  .pairCode {
+    margin: 0 auto;
+  }
+}
 
-/* ---- Companion details. Same black, white and grey; everything snaps to the pixel grid. ---- */
+/* ---- Companion details. Same black, white and grey, and all shapes are on the pixel grid. ---- */
 :root {
   --paw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 8' shape-rendering='crispEdges'%3E%3Cpath d='M0 2h2v2H0zM2 0h2v2H2zM5 0h2v2H5zM7 2h2v2H7zM3 3h3v1h1v1h1v3H6V7H3v1H1V5h1V4h1z'/%3E%3C/svg%3E");
   --notch: polygon(0 2px, 2px 2px, 2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px));
@@ -1974,7 +2031,7 @@ button:disabled {
     -2px 0 var(--ink),
     2px 0 var(--ink);
   transform-origin: 0 100%;
-  animation: pop 0.2s steps(3) both;
+  animation: pop 0.2s ease-out both;
   pointer-events: none;
 }
 .bubble::before {
@@ -2018,7 +2075,7 @@ button:disabled {
   color: #fff;
 }
 .treat:is(:hover, :focus-visible) svg {
-  animation: flop 0.5s steps(2) infinite;
+  animation: flop 0.5s ease-in-out infinite;
 }
 @keyframes flop {
   50% {
@@ -2038,10 +2095,10 @@ button:disabled {
 }
 .catStage[data-trick='nom'] .cat .yawnMouth {
   transform-origin: 11px 15px;
-  animation: chew 0.3s 0.6s steps(2) 5 both;
+  animation: chew 0.3s 0.6s ease-in-out 5 both;
 }
 .catStage[data-trick='nom'] .cat .head {
-  animation: munch 0.3s 0.6s steps(2) 5;
+  animation: munch 0.3s 0.6s ease-in-out 5;
   transform: translateY(-1px);
 }
 .catStage[data-trick='nom'] .cat .tail {
@@ -2130,7 +2187,7 @@ main.full {
   fill: var(--ink);
 }
 .hearts svg.new {
-  animation: beat 0.5s steps(3) 2;
+  animation: beat 0.5s ease-in-out 2;
 }
 @keyframes beat {
   50% {
@@ -2154,6 +2211,23 @@ main.full {
 .floating .hearts {
   display: none;
 }
+/* The float button is only in the browser. Make room for it so the row stays inside the card. */
+@media (min-width: 521px) {
+  .petControls:has([data-action='float']) {
+    gap: 1.3ch;
+  }
+  .petControls:has([data-action='float']) .hearts {
+    gap: 1px;
+  }
+}
+@media (max-width: 520px) {
+  .petControls:has([data-action='float']) .hearts {
+    display: none;
+  }
+  .petControls:has([data-action='float']) button:first-child {
+    margin-right: auto;
+  }
+}
 
 /* A small paw holds the end of the bar you point at */
 .fill {
@@ -2171,21 +2245,21 @@ main.full {
     background: #fff;
     mask: var(--paw) center/contain no-repeat;
     filter: drop-shadow(0 0 0 #000);
-    animation: pat 0.5s steps(2) infinite;
+    animation: pat 0.5s ease-in-out infinite;
   }
   [data-meter]:hover .fill {
     background: #9b9b9b;
   }
   [data-meter].low:hover .pct {
-    animation: shake 0.24s steps(2) 3;
+    animation: shake 0.24s ease-in-out 3;
   }
   :is(.connectRow, .petPlan, .connection, .plan button, .basic, .command):hover .brand > svg,
   .basic:hover > svg {
-    animation: wiggle 0.36s steps(2) 2;
+    animation: wiggle 0.36s ease-in-out 2;
   }
   .command:hover kbd {
     display: inline-block;
-    animation: hopKey 0.3s steps(2) 1;
+    animation: hopKey 0.3s ease-in-out 1;
   }
 }
 @keyframes pat {
@@ -2234,7 +2308,7 @@ main.full {
   margin-right: 0.7ch;
   background: currentColor;
   mask: var(--paw) center/contain no-repeat;
-  animation: stamp 0.24s steps(3) both;
+  animation: stamp 0.24s ease-out both;
 }
 @keyframes stamp {
   from {
@@ -2251,7 +2325,7 @@ main.full {
   padding: 5px 1.4ch;
 }
 #toast.visible {
-  animation: toastUp 0.24s steps(4) both;
+  animation: toastUp 0.24s ease-out both;
 }
 #toast::before {
   content: '=^.^= ';
@@ -2281,7 +2355,7 @@ dialog input[type='checkbox']:checked::after {
   inset: 2px;
   background: #000;
   mask: var(--paw) center/contain no-repeat;
-  animation: stamp 0.24s steps(3) both;
+  animation: stamp 0.24s ease-out both;
 }
 
 /* Footprints walk by while LimitDeck looks for tools */
@@ -2327,6 +2401,190 @@ dialog input[type='checkbox']:checked::after {
   60% {
     opacity: 0;
   }
+}
+/* ---- Windows: the window is clear and as large as the screen, and the body is the card that you see. ---- */
+.glass {
+  /* With a background here, the black of the body stays inside the card. */
+  background: linear-gradient(transparent, transparent);
+  overflow: hidden;
+  view-transition-name: none;
+}
+.glass body,
+.glass body:has(main.compact) {
+  --free: calc(100vh - 68px);
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 500px;
+  min-height: 0;
+  max-height: 100vh;
+  padding: 0 14px 12px;
+  grid-template-rows: 28px auto;
+  row-gap: 12px;
+  align-content: start;
+  align-items: start;
+  overflow: clip;
+  background: #000;
+  will-change: transform;
+}
+.glass body:has(main.full) {
+  width: 770px;
+  padding: 0 16px 16px;
+}
+.glass body,
+::view-transition-group(card) {
+  outline: 1px solid #3c3c3c;
+  outline-offset: -1px;
+}
+.titleBar {
+  display: flex;
+  align-items: stretch;
+  justify-self: stretch;
+  margin: 0 -16px;
+  padding-left: 14px;
+  font-size: 12px;
+  line-height: 28px;
+  color: var(--muted);
+  user-select: none;
+  touch-action: none;
+}
+.titleBar span {
+  flex: 1;
+}
+.titleBar button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+}
+.titleBar svg {
+  width: 10px;
+  height: 10px;
+  fill: currentColor;
+  shape-rendering: crispEdges;
+}
+.titleBar button:hover {
+  color: #000;
+  background: var(--ink);
+}
+.titleBar button:focus-visible {
+  outline-offset: -4px;
+}
+.glass main,
+.glass dialog {
+  grid-area: 2 / 1;
+}
+.glass #fx,
+.glass #toast {
+  position: absolute;
+}
+.glass #toast {
+  bottom: 16px;
+  max-width: 90%;
+}
+/* The other plans unfold, and the card grows with them. */
+.glass #others {
+  transition:
+    grid-template-rows 0.3s cubic-bezier(0.3, 0.3, 0.2, 1),
+    visibility 0s 0.3s;
+}
+.glass .awake #others {
+  transition-delay: 0s;
+}
+.glass .caret {
+  transition: transform 0.3s cubic-bezier(0.3, 0.3, 0.2, 1);
+}
+/* A long list scrolls inside the card when the screen is too small for it. The scroll bar comes after the motion
+   and uses the free edge of the rows, so no text moves. */
+.glass ::-webkit-scrollbar {
+  width: 10px;
+}
+.glass ::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  background: #777 padding-box;
+}
+.glass #others > div {
+  max-height: var(--room);
+}
+.glass #others > div > * {
+  width: 470px;
+}
+.glass .awake #others > div {
+  overflow-y: auto;
+  transition: overflow-y 0s 0.3s allow-discrete;
+}
+.glass #page {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--free) - 44px);
+}
+.glass #page > * {
+  flex: none;
+}
+.glass #page #view {
+  flex: auto;
+  min-height: 0;
+  margin: -6px -16px -6px -6px;
+  padding: 6px;
+  overflow-y: var(--scroll, auto);
+  scrollbar-gutter: stable;
+}
+/* A dialog is a part of the card, so the card grows for it and the title bar stays free. */
+.glass dialog {
+  position: absolute;
+  z-index: 4;
+  inset: auto;
+  justify-self: center;
+  margin: 0;
+  width: min(100%, 52ch);
+  max-height: var(--free);
+  opacity: 0;
+  animation: none;
+  transition:
+    opacity 0.16s,
+    display 0.16s allow-discrete;
+}
+.glass dialog[open] {
+  position: relative;
+  opacity: 1;
+}
+@starting-style {
+  .glass dialog[open] {
+    opacity: 0;
+  }
+}
+.glass main {
+  transition: opacity 0.16s;
+}
+.glass body:has(dialog[open]) main {
+  opacity: 0.2;
+  interactivity: inert;
+}
+.morphing body {
+  view-transition-name: card;
+  /* The outline belongs to the moving card, not to the two pictures in it. */
+  outline: none;
+}
+.morphing .cat {
+  view-transition-name: cat;
+}
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(*) {
+  animation-duration: 0.32s;
+  animation-timing-function: cubic-bezier(0.3, 0.3, 0.2, 1);
+}
+::view-transition-group(card) {
+  overflow: clip;
+  background: #000;
+}
+::view-transition-old(card),
+::view-transition-new(card) {
+  width: auto;
+  height: auto;
+  object-fit: none;
+  object-position: 0 0;
+  animation-duration: 0.18s;
 }
 @media (prefers-reduced-motion: reduce) {
   *,

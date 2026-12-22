@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { gcm } from '@noble/ciphers/aes.js'
 import { runInNewContext } from 'node:vm'
-import { addresses, wifiPairing, seal } from './pairing.mjs'
+import { addresses, wifiPairing, seal, deviceName } from './pairing.mjs'
 import { createServer } from 'node:net'
 import { once } from 'node:events'
 
@@ -39,6 +39,40 @@ test('only local private IPv4 interfaces qualify for pairing', () => {
     list.slice(0, 3),
   )
 })
+test('real network adapters come before virtual ones', () => {
+  assert.deepEqual(
+    addresses({
+      'vEthernet (WSL)': [{ address: '172.20.0.1' }],
+      'VirtualBox Host-Only Network': [{ address: '192.168.56.1' }],
+      WiFi: [{ address: '192.168.1.8' }],
+    }),
+    ['192.168.1.8', '172.20.0.1', '192.168.56.1'],
+  )
+})
+test('the computer sees which phone arrived, and only a coarse name', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'limitdeck-'))
+  const temp = createServer().listen(0, '127.0.0.1')
+  await once(temp, 'listening')
+  const { port } = temp.address()
+  await new Promise((resolve) => temp.close(resolve))
+  const wifi = await wifiPairing(dir, () => ['127.0.0.1'], port)
+  t.after(async () => {
+    await wifi.stop()
+    await rm(dir, { force: true, recursive: true })
+  })
+  await wifi.change(true, '127.0.0.1', data)
+  assert.equal(wifi.info().device, null)
+  const headers = { 'User-Agent': 'Mozilla/5.0 (Linux; Android 16; Pixel 10 SECRET) Chrome/140 Mobile' }
+  await fetch('http://127.0.0.1:' + port + '/', { headers })
+  assert.equal(wifi.info().device.synced, false)
+  await fetch('http://127.0.0.1:' + port + '/snapshot', { headers })
+  const { at, ...device } = wifi.info().device
+  assert.deepEqual(device, { name: 'Android phone', synced: true })
+  assert.ok(Date.now() - at < 5000)
+  assert.equal(deviceName('Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)'), 'iPhone')
+  await wifi.change(false)
+  assert.equal(wifi.info().device, null)
+})
 test('read-only Wi-Fi viewer, authenticated summary, persisted key and revocation', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'limitdeck-'))
   const ip = '127.0.0.1'
@@ -66,7 +100,7 @@ test('read-only Wi-Fi viewer, authenticated summary, persisted key and revocatio
     assert.equal((await fetch(url + path)).status, 404)
   }
   assert.equal((await fetch(url + '/snapshot', { method: 'POST' })).status, 404)
-  for (const asset of ['/', '/viewer.js', '/style.css']) assert.equal((await fetch(url + asset)).status, 200)
+  for (const asset of ['/', '/viewer.js', '/style.css', '/icon.png']) assert.equal((await fetch(url + asset)).status, 200)
   const download = await fetch(url + '/LimitDeck-WiFi.scriptable')
   assert.equal(download.status, 200)
   const script = await download.text()

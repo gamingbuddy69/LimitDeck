@@ -12,13 +12,13 @@ A little black-and-white cat that keeps your AI usage limits in sight. Hover ove
 | --- | --- |
 | Windows x64 | Open **LimitDeck-Setup.exe** to install for the current user. For a portable copy, extract **LimitDeck-Windows.zip** and open **LimitDeck.exe**. Closing the window sends it to the system tray. Right-click the tray cat for **Launch on sign in** or **Quit LimitDeck**. |
 | macOS 13+ | Extract **LimitDeck-Mac.zip**, open **LimitDeck.app** and choose **Install**. Supports Apple silicon and Intel. Quit the old version before updating. |
-| iPhone | On your computer choose **Devices → Start sharing & show QR**. Scan in Camera to open the live dashboard on the same trusted Wi-Fi. No shared Apple ID or LimitDeck account required. |
+| iPhone and Android | On your computer choose **Phone → Show the QR code**. Scan it with the phone’s camera on the same trusted Wi-Fi. The phone needs no app and no account. |
 
 These are experimental builds. Windows downloads are unsigned and the Mac build is ad-hoc signed without Apple notarization. Your OS may block them. You can [run from source](#run-from-source) with Node.js.
 
 ## Connect your plans
 
-Choose **Full view → Connections → Connect all**. LimitDeck finds every supported AI tool that is signed in on the computer and connects it, with no other steps. Tools that are not on the computer stay hidden. If Claude or ChatGPT is not signed in yet, choose **Connect → Sign in with browser** and approve the sign-in in your normal browser. If the tool has no command-line copy on this computer, choose the website button instead, sign in inside the separate window and open the matching usage page. LimitDeck checks recognized pages again roughly every five minutes.
+Choose **Full view → Connections → Connect all**. LimitDeck finds every supported AI tool that is signed in on the computer and connects it, with no other steps. Tools that are not on the computer stay hidden. If Claude or ChatGPT is not signed in yet, choose **Connect → Sign in with browser** and approve the sign-in in your normal browser. If the tool has no command-line copy on this computer, LimitDeck opens the usage page in your normal browser: copy the page and choose **Paste usage text**. For OpenCode Go, paste an API key instead.
 
 | Provider | Usage page | What you can see |
 | --- | --- | --- |
@@ -84,19 +84,31 @@ Press **C** for the full view. The cat naps on its edge while you read.
 
 In **Settings** you can give your cat a name and turn off **Cat talks** for a quiet cat. If your device asks for reduced motion, the cat stays still.
 
-## Add an iPhone Home Screen widget
+## Use it on your phone
+
+1. Connect the phone to the same Wi-Fi as the computer. Turn off any VPN on the phone.
+2. On the computer choose **Phone → Show the QR code** and scan the code with the phone’s camera. LimitDeck says when the phone is connected.
+3. Keep the page on the Home Screen. On iPhone, in Safari: **Share → Add to Home Screen**. On Android, in Chrome: **⋮ → Add to Home screen**.
+
+If the page does not open, choose **The page does not open** under the QR code. The usual causes are a guest Wi-Fi, mobile data, a VPN or the Windows firewall.
+
+## Extra: an iPhone Home Screen widget
 
 The QR immediately opens a read-only dashboard in Safari. For a Home Screen widget, [iOS requires a manual Add Widget step](https://support.apple.com/en-us/118610).
 
 1. Install [Scriptable](https://apps.apple.com/app/scriptable/id1405459188) and open **LimitDeck-WiFi.scriptable** from the release or the QR dashboard in Scriptable. Keep the name **LimitDeck WiFi**.
-2. Scan the computer’s QR in Camera. In **Add an iPhone widget**, tap **Pair Scriptable**. Allow local network access when prompted.
-3. Hold an empty area of the Home Screen and choose **Edit → Add Widget → Scriptable**. Edit that widget and select **LimitDeck WiFi**. Choose large for all plans.
+2. Scan the computer’s QR in Camera. In **Extra: a widget on the iPhone Home Screen**, tap **Pair Scriptable**. Allow local network access when prompted.
+3. Hold an empty area of the Home Screen and choose **Edit → Add Widget → Scriptable**. Edit that widget and select **LimitDeck WiFi**.
+
+Each size shows all your plans. A larger size shows more detail. iOS does not let a widget scroll, so tap the widget to open the phone page with the full list. To swipe up and down between plans, add one widget of the same size for each plan and set **Edit Widget → Parameter** to 1, 2, 3 or to a name such as claude. Then drag the widgets onto each other to make a stack.
+
+If your widget shows only one plan, it is an older version. Delete **LimitDeck WiFi** in Scriptable, then do steps 1 and 3 again. The pairing stays.
 
 Keep the computer awake with LimitDeck running. iOS controls widget refresh times. If you change networks or the computer’s IP address changes, show a new QR and pair again. You can also build the [native WidgetKit companion](ios/README.md) with Xcode or use [Scriptable via iCloud](docs/advanced.md#optional-mac-and-icloud-setup) on Mac.
 
 ## Privacy
 
-The desktop dashboard listens on loopback by default. Wi-Fi sharing is opt-in. A separate listener on the selected private address serves a viewer and an AES-256-GCM encrypted summary. The QR contains the decryption key. **Keep the QR and URL private.** Choose **Stop sharing & revoke QR** to invalidate the connection. The Safari viewer loads over HTTP, so use a trusted network. See the [security notes](SECURITY.md) for details.
+The desktop dashboard listens on loopback by default. Wi-Fi sharing is opt-in. A separate listener on the selected private address serves a viewer and an AES-256-GCM encrypted summary. The QR contains the decryption key. **Keep the QR and URL private.** Choose **Stop sharing with phones** to invalidate the connection. The Safari viewer loads over HTTP, so use a trusted network. See the [security notes](SECURITY.md) for details.
 
 ## Run from source
 

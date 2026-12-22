@@ -23,6 +23,7 @@ let token
 const publicFiles = {
   'index.html': 'text/html',
   'app.js': 'text/javascript',
+  'glass.js': 'text/javascript',
   'usage-page.js': 'text/javascript',
   'icons.svg': 'image/svg+xml',
   'mark.svg': 'image/svg+xml',
@@ -46,10 +47,20 @@ if (!preview) {
     if (!/^[0-9a-f]{64}$/.test(token)) throw Error('Invalid pairing key')
   }
   try {
-    manual = JSON.parse(await readFile(path, 'utf8'))
+    const saved = JSON.parse(await readFile(path, 'utf8'))
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) manual = saved
   } catch (e) {
-    if (e.code !== 'ENOENT') throw e
+    // A damaged file must not stop the app. The next save replaces it.
+    if (e instanceof SyntaxError) console.warn('Saved readings could not be read. Starting without them.')
+    else if (e.code !== 'ENOENT') throw e
   }
+}
+// Replace the file in one step, one save at a time, so a crash or two saves together cannot damage it.
+let saving = Promise.resolve()
+function saveManual() {
+  const write = saving.then(() => store(path, manual))
+  saving = write.catch(() => {})
+  return write
 }
 const wifi = !preview ? await wifiPairing(dir) : null
 const phone = desktop && !windowsHost ? await phoneSync(homedir(), dir) : null
@@ -81,9 +92,16 @@ function present(data) {
 }
 if (desktop) {
   const parent = process.ppid
-  setInterval(() => {
-    if (process.ppid !== parent || process.ppid === 1) process.exit(0)
-  }, 3000).unref()
+  const gone = () => {
+    if (process.ppid !== parent || process.ppid === 1) return true
+    // Windows does not change the number when the parent ends, so look for the process itself.
+    try {
+      return !process.kill(parent, 0)
+    } catch (e) {
+      return e.code === 'ESRCH'
+    }
+  }
+  setInterval(() => gone() && process.exit(0), 3000).unref()
 }
 if (!preview) {
   const sync = async () => {
@@ -143,6 +161,8 @@ const server = createServer(async (req, res) => {
         ...(!remote ? { pairing: wifi.info() } : {}),
       })
     }
+    // The phone dialog asks often whether the phone has arrived. This does not start any tool.
+    if (!preview && !remote && req.method === 'GET' && file === 'pair') return respond(200, wifi.info())
     if (
       !preview &&
       !remote &&
@@ -160,7 +180,9 @@ const server = createServer(async (req, res) => {
         const { enable, address } = JSON.parse(s)
         if (typeof enable !== 'boolean' || (enable && !wifi.info().addresses.includes(address)))
           return respond(400, {})
-        const result = await wifi.change(enable, address, enable ? await readings() : null)
+        // Show the code at once. The phone gets the full summary when the last tool has answered.
+        const result = await wifi.change(enable, address, enable ? await readings(false, 300) : null)
+        if (enable) readings().catch(() => {})
         return respond(200, result)
       }
       if (file === 'iphone') {
@@ -172,7 +194,7 @@ const server = createServer(async (req, res) => {
       if (file === 'keys') {
         // API keys stay on this computer in a file only the user can read.
         const { provider, key } = JSON.parse(s)
-        if (provider !== 'deepseek' || (key !== null && !(typeof key === 'string' && /^[\x21-\x7e]{8,200}$/.test(key))))
+        if (!['deepseek', 'go'].includes(provider) || (key !== null && !(typeof key === 'string' && /^[\x21-\x7e]{8,200}$/.test(key))))
           return respond(400, {})
         const keyFile = join(dir, 'keys.json')
         let keys = {}
@@ -183,8 +205,13 @@ const server = createServer(async (req, res) => {
         else delete keys[provider]
         await mkdir(dir, { recursive: true })
         await store(keyFile, keys)
-        const data = present(await recheck(dir, provider))
-        return respond(200, { item: data[provider] })
+        const fresh = await recheck(dir, provider)
+        // Live readings replace an older manual or pasted reading.
+        if (key && fresh[provider].windows?.length && manual[provider]) {
+          delete manual[provider]
+          await saveManual()
+        }
+        return respond(200, { item: present(fresh)[provider] })
       }
       if (file === 'sign-in') {
         const { provider } = JSON.parse(s)
@@ -194,7 +221,7 @@ const server = createServer(async (req, res) => {
           // A new sign-in replaces an older manual or pasted reading.
           if (ok && data[provider].windows && manual[provider]) {
             delete manual[provider]
-            await writeFile(path, JSON.stringify(manual), { mode: 0o600 })
+            await saveManual()
           }
         })
         return respond(started ? 200 : 404, {})
@@ -230,7 +257,7 @@ const server = createServer(async (req, res) => {
         manual[id] = { windows, source, plan, updated: Date.now() }
       } else if (windows) manual[id] = { windows, count, source: 'Manual', updated: Date.now() }
       else delete manual[id]
-      await writeFile(path, JSON.stringify(manual), { mode: 0o600 })
+      await saveManual()
       if (phone?.info().enabled) await phone.update(await readings())
       else if (wifi.info().enabled) await readings()
       return respond(200, { ok: true })

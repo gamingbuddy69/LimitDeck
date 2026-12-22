@@ -9,8 +9,10 @@ if errorlevel 1 (
 )
 if not exist generated\qr.cjs (
   call npm ci || exit /b 1
-  call npm run build:phone || exit /b 1
 )
+rem Build at each start, so the phone gets the files of this version after an update.
+if exist node_modules\esbuild call npm run --silent build:phone
+if not exist generated\qr.cjs exit /b 1
 echo Starting the LimitDeck widget. The first start downloads Electron (about 100 MB).
 call npx --yes electron@45.8.2 .
 if not errorlevel 1 exit /b 0

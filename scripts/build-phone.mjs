@@ -23,7 +23,7 @@ const widget = (await readFile('macOS/iPhone.js', 'utf8'))
   .replace('// LimitDeck iCloud widget v1', '// LimitDeck Wi-Fi widget v1')
   .replace(
     /  const fm = FileManager\.iCloud\(\)[\s\S]*?const record = JSON\.parse\(fm\.readString\(path\)\)/,
-    '  const record = await wifi.load()',
+    '  const record = await wifi.load()\n  widget.url = wifi.page',
   )
   .replace('Waiting for iCloud', 'Check pairing or Wi-Fi')
   .replaceAll('Mac', 'computer')

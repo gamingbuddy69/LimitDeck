@@ -1,10 +1,11 @@
 'use strict'
 
-const { app, BrowserWindow, Menu, Tray, ipcMain, shell, nativeImage } = require('electron')
+const { app, BrowserWindow, Menu, Tray, ipcMain, shell, nativeImage, screen } = require('electron')
 const { spawn } = require('node:child_process')
 const { readFile, writeFile, mkdir } = require('node:fs/promises')
 const { existsSync } = require('node:fs')
 const { join } = require('node:path')
+const { pane, cut } = require('./glass.cjs')
 
 const PORT = 4731
 const ORIGIN = `http://127.0.0.1:${PORT}`
@@ -23,13 +24,16 @@ const externalHosts = new Set([
   'opencode.ai',
   'console.opencode.ai',
   'apps.apple.com',
+  'aistudio.google.com',
+  'github.com',
+  'cursor.com',
+  'platform.deepseek.com',
 ])
 const usageWindows = new Map()
 let dashboard
 let tray
 let server
 let allowQuit = false
-let compact = true
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
@@ -130,9 +134,12 @@ function providerPage(provider) {
       if (!state.connected) sendDashboard('provider-closed')
     }
   })
+  page.on('show', keepOnTop)
+  page.on('hide', keepOnTop)
   page.on('closed', () => {
     clearInterval(state.timer)
     usageWindows.delete(provider)
+    keepOnTop()
   })
   state.load = async (visible) => {
     const saved = await readSaved(provider)
@@ -261,9 +268,11 @@ async function startServer() {
     }
   })
   for (let attempt = 0; attempt < 80; attempt++) {
-    if (server.exitCode !== null) throw new Error('The LimitDeck server exited during startup.')
+    if (server.exitCode !== null)
+      throw new Error('Another LimitDeck may still use port 4731. Quit it or restart the computer. Then try again.')
     try {
-      const response = await fetch(`${ORIGIN}/`, { signal: AbortSignal.timeout(400) })
+      // The server of an older LimitDeck does not have this file, and the window stays empty without it.
+      const response = await fetch(`${ORIGIN}/glass.js`, { signal: AbortSignal.timeout(400) })
       if (response.ok) return
     } catch {}
     await new Promise((resolve) => setTimeout(resolve, 250))
@@ -312,6 +321,48 @@ function updateTrayMenu() {
   )
 }
 
+// The cat stays above other programs, but the full view, a dialog or an open sign-in window does not.
+let compact = true
+function keepOnTop() {
+  if (!dashboard || dashboard.isDestroyed()) return
+  const top = compact && ![...usageWindows.values()].some((s) => !s.page.isDestroyed() && s.page.isVisible())
+  if (dashboard.isAlwaysOnTop() !== top) dashboard.setAlwaysOnTop(top, 'floating')
+}
+
+// Fits the clear window to a screen. The page keeps the card inside it.
+function fitGlass(display) {
+  // A minimized window has no real position. The restore event brings it here again.
+  if (!dashboard || dashboard.isDestroyed() || dashboard.isMinimized()) return
+  const old = dashboard.getBounds()
+  const next = pane(display ?? screen.getDisplayMatching(old))
+  if (Object.keys(next).some((k) => Math.abs(next[k] - old[k]) > 2)) dashboard.setBounds(next)
+}
+let settling
+// Windows can move or size the window by itself, for example when a screen is removed. Correct it when that ends.
+function settleGlass() {
+  clearTimeout(settling)
+  settling = setTimeout(fitGlass, 200)
+}
+
+function coverCard(area) {
+  const zoom = dashboard.webContents.getZoomFactor()
+  const [x, y, width, height] = area.map((n) => n * zoom)
+  dashboard.setShape(cut([x, y, width, height], dashboard.getBounds()))
+  if (process.platform === 'win32')
+    dashboard.setThumbnailClip({
+      x: Math.max(0, Math.round(x)),
+      y: Math.max(0, Math.round(y)),
+      width: Math.round(width),
+      height: Math.round(height),
+    })
+  // The first area means that the card is ready.
+  if (!shown) {
+    shown = true
+    dashboard.show()
+  }
+}
+let shown = false
+
 function showDashboard() {
   if (!dashboard || dashboard.isDestroyed()) return
   dashboard.show()
@@ -328,15 +379,19 @@ async function start() {
     app.quit()
     return
   }
+  const free = pane(screen.getPrimaryDisplay())
   dashboard = new BrowserWindow({
-    width: 500,
-    height: 290,
-    minWidth: 390,
-    minHeight: 160,
-    useContentSize: true,
-    autoHideMenuBar: true,
+    ...free,
+    show: false,
     title: 'LimitDeck',
-    backgroundColor: '#000000',
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    hasShadow: false,
+    roundedCorners: false,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
     alwaysOnTop: true,
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
@@ -346,6 +401,8 @@ async function start() {
       webSecurity: true,
     },
   })
+  // Never show the window without a shape: it would block the complete screen.
+  dashboard.setShape(cut([free.width / 2 - 250, free.height / 2 - 160, 500, 320], free))
   try {
     dashboard.setIcon(nativeImage.createFromPath(join(__dirname, 'LimitDeck.ico')))
   } catch {}
@@ -365,15 +422,16 @@ async function start() {
       dashboard.hide()
     }
   })
+  for (const change of ['restore', 'show', 'move', 'resize']) dashboard.on(change, settleGlass)
+  for (const change of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(change, settleGlass)
   dashboard.on('closed', () => {
     dashboard = null
   })
-  dashboard.once('ready-to-show', () => dashboard?.show())
-  await dashboard.loadURL(`${ORIGIN}/`)
-  tray = new Tray(makeTrayIcon())
-  tray.setToolTip('LimitDeck')
-  tray.on('click', showDashboard)
-  updateTrayMenu()
+  // The card is a part of the page. Without the page, the window would be an invisible area that blocks clicks.
+  dashboard.webContents.on('render-process-gone', () => {
+    if (!allowQuit) setTimeout(() => dashboard?.webContents.reload(), 1000)
+  })
+  // The page sends its first area while it loads, so listen before that.
   ipcMain.on('deck-message', (_event, message) => {
     if (!dashboard || _event.sender !== dashboard.webContents) return
     if (
@@ -393,18 +451,20 @@ async function start() {
       } catch {}
       return
     }
-    if (!Number.isFinite(message.height) || message.height < 100 || message.height > 2000) return
+    if (message.window === 'minimize') dashboard.minimize()
+    else if (message.window === 'hide') dashboard.hide()
+    // The user drags the card to another screen.
+    else if (message.window === 'carry') fitGlass(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()))
+    if (!message.area) return
     compact = Boolean(message.compact)
-    dashboard.setAlwaysOnTop(
-      compact && ![...usageWindows.values()].some((s) => s.page.isVisible()),
-      'floating',
-    )
-    dashboard.setContentSize(
-      compact ? 500 : 770,
-      Math.min(1200, Math.max(160, Math.ceil(message.height))),
-      true,
-    )
+    keepOnTop()
+    coverCard(message.area)
   })
+  await dashboard.loadURL(`${ORIGIN}/?glass`)
+  tray = new Tray(makeTrayIcon())
+  tray.setToolTip('LimitDeck')
+  tray.on('click', showDashboard)
+  updateTrayMenu()
 }
 
 app.on('before-quit', () => {

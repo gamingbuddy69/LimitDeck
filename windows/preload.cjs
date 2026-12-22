@@ -9,12 +9,14 @@ contextBridge.exposeInMainWorld('webkit', {
     deck: {
       postMessage(message) {
         if (!message || typeof message !== 'object' || Array.isArray(message)) return
+        const { area } = message
         ipcRenderer.send('deck-message', {
           provider: typeof message.provider === 'string' ? message.provider : undefined,
           action: typeof message.action === 'string' ? message.action : undefined,
           url: typeof message.url === 'string' ? message.url : undefined,
           compact: typeof message.compact === 'boolean' ? message.compact : undefined,
-          height: Number.isFinite(message.height) ? message.height : undefined,
+          area: Array.isArray(area) && area.length === 4 && area.every(Number.isFinite) ? [...area] : undefined,
+          window: typeof message.window === 'string' ? message.window : undefined,
         })
       },
     },

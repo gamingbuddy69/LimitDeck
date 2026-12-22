@@ -7,11 +7,14 @@ import { readFile, writeFile, unlink, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { snapshot } from './phone.mjs'
 
+// Virtual adapters also have private addresses, but a phone cannot reach them. Offer them last.
+const virtual = /vEthernet|virtual|vmware|vbox|hyper-v|wsl|docker|podman|bridge|^br-|^veth|^utun|^tun|^tap|vpn|zerotier/i
 export function addresses(interfaces = networkInterfaces()) {
   return [
     ...new Set(
-      Object.values(interfaces)
-        .flat()
+      Object.entries(interfaces)
+        .sort(([a], [b]) => virtual.test(a) - virtual.test(b))
+        .flatMap(([, list]) => list)
         .filter(
           (a) =>
             a &&
@@ -33,14 +36,22 @@ export function seal(key, data) {
     cipher.getAuthTag(),
   ])
 }
+// Only a coarse name is kept, so the computer can say which phone arrived.
+export function deviceName(agent = '') {
+  if (/iPad/.test(agent)) return 'iPad'
+  if (/iPhone|Scriptable/.test(agent)) return 'iPhone'
+  if (/Android/.test(agent)) return 'Android phone'
+  return 'Device'
+}
 const assets = new Map([
+  ['/icon.png', ['mobile/icon.png', 'image/png']],
   ['/LimitDeck-WiFi.scriptable', ['generated/LimitDeck-WiFi.scriptable', 'application/octet-stream']],
   ['/', ['mobile/index.html', 'text/html; charset=utf-8']],
   ['/viewer.js', ['generated/viewer.js', 'text/javascript']],
   ['/style.css', ['mobile/style.css', 'text/css']],
   ['/mark.svg', ['public/mark.svg', 'image/svg+xml']],
 ])
-export function phoneServer(address, port, current) {
+export function phoneServer(address, port, current, seen = () => {}) {
   return createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -56,7 +67,12 @@ export function phoneServer(address, port, current) {
     if (req.headers.host !== address + ':' + port || req.method !== 'GET') return fail()
     if (req.url === '/snapshot') {
       const body = current()
-      if (!body) return fail()
+      if (!body) {
+        // The computer has just started and still checks its tools.
+        res.writeHead(503)
+        return res.end()
+      }
+      seen(deviceName(req.headers['user-agent']), true)
       res.writeHead(200, { 'content-type': 'application/octet-stream' })
       return res.end(body)
     }
@@ -67,6 +83,7 @@ export function phoneServer(address, port, current) {
       if (req.url === '/LimitDeck-WiFi.scriptable') {
         res.setHeader('Content-Disposition', 'attachment; filename="LimitDeck-WiFi.scriptable"')
       }
+      if (req.url === '/') seen(deviceName(req.headers['user-agent']), false)
       res.writeHead(200, { 'content-type': asset[1] })
       res.end(body)
     } catch {
@@ -81,14 +98,16 @@ export async function wifiPairing(dir, available = addresses, port = 4732) {
     key,
     encrypted,
     problem = '',
+    device = null,
     busy = false
-  const info = () => ({ enabled: !!listener, address, addresses: available(), problem })
+  const info = () => ({ enabled: !!listener, address, port, addresses: available(), problem, device })
   const update = (data) => {
     if (listener) encrypted = seal(key, data)
   }
   async function stop() {
     encrypted = undefined
     key = undefined
+    device = null
     if (listener) {
       const old = listener
       listener = undefined
@@ -102,7 +121,12 @@ export async function wifiPairing(dir, available = addresses, port = 4732) {
   }
   async function start(ip, secret) {
     if (!available().includes(ip) || !/^[0-9a-f]{64}$/.test(secret)) throw Error('network')
-    const next = phoneServer(ip, port, () => encrypted)
+    const next = phoneServer(
+      ip,
+      port,
+      () => encrypted,
+      (name, synced) => (device = { name, synced, at: Date.now() }),
+    )
     await new Promise((resolve, reject) => {
       next.once('error', reject)
       next.listen(port, ip, resolve)
