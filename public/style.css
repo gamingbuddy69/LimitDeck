@@ -626,7 +626,7 @@ main.compact {
   width: 4.2em;
   height: 3.2em;
   position: absolute;
-  left: 43%;
+  left: 39.5%;
   bottom: -0.16em;
   color: #ccc;
 }
@@ -1934,3 +1934,408 @@ button:disabled {
   }
 }
 .pairCode {display:block; width:min(235px,75%); margin:16px auto; image-rendering:pixelated;}
+
+/* ---- Companion details. Same black, white and grey; everything snaps to the pixel grid. ---- */
+:root {
+  --paw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 8' shape-rendering='crispEdges'%3E%3Cpath d='M0 2h2v2H0zM2 0h2v2H2zM5 0h2v2H5zM7 2h2v2H7zM3 3h3v1h1v1h1v3H6V7H3v1H1V5h1V4h1z'/%3E%3C/svg%3E");
+  --notch: polygon(0 2px, 2px 2px, 2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px));
+}
+.perch {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='27' height='24' viewBox='-1 -1 11 10' shape-rendering='crispEdges'%3E%3Cpath stroke='%23000' stroke-width='1.6' fill='%23fff' paint-order='stroke' d='M0 2h2v2H0zM2 0h2v2H2zM5 0h2v2H5zM7 2h2v2H7zM3 3h3v1h1v1h1v3H6V7H3v1H1V5h1V4h1z'/%3E%3C/svg%3E") 13 12, grab;
+}
+#fx {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+}
+#fx svg {
+  position: absolute;
+  fill: #fff;
+  shape-rendering: crispEdges;
+}
+.bubble {
+  position: absolute;
+  z-index: 2;
+  right: 0.4em;
+  bottom: 0.9em;
+  max-width: calc(41% - 3.2em);
+  overflow-wrap: anywhere;
+  padding: 0.3em 0.75em;
+  font-size: 0.82em;
+  font-weight: 650;
+  line-height: 1.35;
+  color: #000;
+  background: var(--ink);
+  box-shadow:
+    0 -2px var(--ink),
+    0 2px var(--ink),
+    -2px 0 var(--ink),
+    2px 0 var(--ink);
+  transform-origin: 0 100%;
+  animation: pop 0.2s steps(3) both;
+  pointer-events: none;
+}
+.bubble::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  bottom: 5px;
+  width: 6px;
+  height: 6px;
+  background: linear-gradient(var(--ink) 0 0) 100% 0/4px 2px no-repeat, linear-gradient(var(--ink) 0 0) 100% 100%/6px 4px no-repeat;
+}
+.bubble[hidden],
+.catStage:is([data-trick='wave'], [data-trick='sneeze'], [data-trick='worry']) .bubble {
+  display: none;
+}
+.bubble .rest {
+  visibility: hidden;
+}
+@keyframes pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+.treat {
+  position: absolute;
+  left: 56%;
+  bottom: 0.2em;
+  width: 2.5em;
+  height: 2em;
+  color: #ccc;
+}
+.treat svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  position: absolute;
+  bottom: 0;
+}
+.treat:is(:hover, :focus-visible) {
+  color: #fff;
+}
+.treat:is(:hover, :focus-visible) svg {
+  animation: flop 0.5s steps(2) infinite;
+}
+@keyframes flop {
+  50% {
+    transform: translateY(-4px) rotate(-14deg);
+  }
+}
+.catStage[data-trick='chase'] .treat {
+  visibility: hidden;
+}
+
+/* Nom: catch with an open mouth, then chew */
+.catStage[data-trick='nom'] .cat :is(.closedEyes, .openEyes) {
+  display: none;
+}
+.catStage[data-trick='nom'] .cat :is(.happyEyes, .yawnMouth) {
+  display: block;
+}
+.catStage[data-trick='nom'] .cat .yawnMouth {
+  transform-origin: 11px 15px;
+  animation: chew 0.3s 0.6s steps(2) 5 both;
+}
+.catStage[data-trick='nom'] .cat .head {
+  animation: munch 0.3s 0.6s steps(2) 5;
+  transform: translateY(-1px);
+}
+.catStage[data-trick='nom'] .cat .tail {
+  animation-duration: 0.9s;
+}
+@keyframes chew {
+  50% {
+    transform: scaleY(0.3);
+  }
+}
+@keyframes munch {
+  50% {
+    transform: translateY(1px);
+  }
+}
+
+/* The cat naps on the bottom edge of the full view and wakes when you move */
+main.full {
+  position: relative;
+}
+.catStage.mini {
+  position: absolute;
+  right: 1.1em;
+  bottom: 0;
+}
+.mini .perch {
+  width: 88px;
+  height: 38px;
+  margin: 0;
+}
+.mini .cat {
+  bottom: -6px;
+}
+.mini :is(.mew, .say) {
+  left: auto !important;
+  right: 100%;
+  bottom: 40% !important;
+}
+.mini .bubble {
+  right: 0;
+  bottom: 54px;
+  width: max-content;
+  max-width: 17em;
+}
+.mini .bubble::before {
+  left: auto;
+  right: 60px;
+  bottom: -8px;
+  background: linear-gradient(var(--ink) 0 0) 0 0/6px 4px no-repeat, linear-gradient(var(--ink) 0 0) 0 100%/4px 2px no-repeat;
+}
+@media (max-width: 680px) {
+  .catStage.mini {
+    right: 0.6em;
+    bottom: 100%;
+  }
+  main.full {
+    margin-top: 26px;
+  }
+  .mini .bubble {
+    right: 96px;
+    bottom: 6px;
+  }
+  .mini .bubble::before {
+    right: -8px;
+    bottom: 5px;
+    background: linear-gradient(var(--ink) 0 0) 0 0/4px 2px no-repeat, linear-gradient(var(--ink) 0 0) 0 100%/6px 4px no-repeat;
+  }
+}
+
+.hearts {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: auto;
+}
+.petControls button:first-child {
+  margin-right: 0;
+}
+.hearts svg {
+  width: 14px;
+  height: 12px;
+  fill: #3a3a3a;
+  shape-rendering: crispEdges;
+}
+.hearts svg.on {
+  fill: var(--ink);
+}
+.hearts svg.new {
+  animation: beat 0.5s steps(3) 2;
+}
+@keyframes beat {
+  50% {
+    transform: scale(1.5);
+  }
+}
+@media (max-width: 440px) {
+  .hearts {
+    display: none;
+  }
+  .petControls button:first-child {
+    margin-right: auto;
+  }
+  .treat {
+    left: 63%;
+  }
+  .catStage:not(.mini) .bubble {
+    max-width: 52%;
+  }
+}
+.floating .hearts {
+  display: none;
+}
+
+/* A small paw holds the end of the bar you point at */
+.fill {
+  position: relative;
+}
+@media (hover: hover) {
+  [data-meter]:hover .fill::after {
+    content: '';
+    position: absolute;
+    right: -4px;
+    top: 50%;
+    width: 18px;
+    height: 16px;
+    margin-top: -8px;
+    background: #fff;
+    mask: var(--paw) center/contain no-repeat;
+    filter: drop-shadow(0 0 0 #000);
+    animation: pat 0.5s steps(2) infinite;
+  }
+  [data-meter]:hover .fill {
+    background: #9b9b9b;
+  }
+  [data-meter].low:hover .pct {
+    animation: shake 0.24s steps(2) 3;
+  }
+  :is(.connectRow, .petPlan, .connection, .plan button, .basic, .command):hover .brand > svg,
+  .basic:hover > svg {
+    animation: wiggle 0.36s steps(2) 2;
+  }
+  .command:hover kbd {
+    display: inline-block;
+    animation: hopKey 0.3s steps(2) 1;
+  }
+}
+@keyframes pat {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes shake {
+  50% {
+    transform: translateX(-3px);
+  }
+}
+@keyframes wiggle {
+  25% {
+    transform: rotate(-14deg);
+  }
+  75% {
+    transform: rotate(14deg);
+  }
+}
+@keyframes hopKey {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+/* Pixel-rounded buttons that press down */
+.basic,
+.tab.active,
+.choice.active,
+#toast {
+  clip-path: var(--notch);
+}
+:is(.basic, .tab, .choice):focus-visible {
+  clip-path: none;
+}
+:is(.basic, .tab, .choice, .command, .sessionBtn, .mode, .petControls button):active:not(:disabled) {
+  translate: 0 2px;
+}
+.tab.active::before,
+.connectRow:hover strong::before {
+  content: '';
+  display: inline-block;
+  width: 0.95em;
+  height: 0.85em;
+  margin-right: 0.7ch;
+  background: currentColor;
+  mask: var(--paw) center/contain no-repeat;
+  animation: stamp 0.24s steps(3) both;
+}
+@keyframes stamp {
+  from {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+@media (max-width: 540px) {
+  .tab.active::before {
+    display: none;
+  }
+}
+#toast {
+  padding: 5px 1.4ch;
+}
+#toast.visible {
+  animation: toastUp 0.24s steps(4) both;
+}
+#toast::before {
+  content: '=^.^= ';
+  white-space: pre;
+}
+@keyframes toastUp {
+  from {
+    margin-bottom: -14px;
+    opacity: 0;
+  }
+}
+dialog input[type='checkbox'] {
+  appearance: none;
+  position: relative;
+  cursor: pointer;
+  clip-path: var(--notch);
+}
+dialog input[type='checkbox']:focus-visible {
+  clip-path: none;
+}
+dialog input[type='checkbox']:checked {
+  background: var(--ink);
+}
+dialog input[type='checkbox']:checked::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  background: #000;
+  mask: var(--paw) center/contain no-repeat;
+  animation: stamp 0.24s steps(3) both;
+}
+
+/* Footprints walk by while LimitDeck looks for tools */
+.steps {
+  display: flex;
+  gap: 14px;
+  height: 26px;
+}
+.steps i {
+  width: 14px;
+  height: 13px;
+  background: #ddd;
+  mask: var(--paw) center/contain no-repeat;
+  rotate: 90deg;
+  opacity: 0;
+  animation: step 1.8s steps(1) infinite;
+}
+.steps i:nth-child(even) {
+  margin-top: 11px;
+}
+.steps i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.steps i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+.steps i:nth-child(4) {
+  animation-delay: 0.6s;
+}
+.steps i:nth-child(5) {
+  animation-delay: 0.8s;
+}
+.steps i:nth-child(6) {
+  animation-delay: 1s;
+}
+@keyframes step {
+  0% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 0.4;
+  }
+  60% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .steps i {
+    opacity: 1;
+  }
+}

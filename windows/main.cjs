@@ -94,7 +94,26 @@ function providerPage(provider) {
   state = { page, active: false, connected: false, reading: false, timer: null, generation: 0, nextCheck: 0 }
   usageWindows.set(provider, state)
   const allowed = (value) => validProviderUrl(provider, value)
-  page.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  // Sign-in buttons such as Google, Apple and Microsoft open a second window. It gets no extra access.
+  page.webContents.setWindowOpenHandler(({ url }) =>
+    /^https:\/\//.test(url) || url === 'about:blank'
+      ? {
+          action: 'allow',
+          overrideBrowserWindowOptions: {
+            width: 520,
+            height: 680,
+            autoHideMenuBar: true,
+            webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true },
+          },
+        }
+      : { action: 'deny' },
+  )
+  page.webContents.on('did-create-window', (popup) => {
+    popup.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    popup.webContents.on('will-navigate', (event, target) => {
+      if (!/^https:\/\//.test(target)) event.preventDefault()
+    })
+  })
   page.webContents.on('will-navigate', (event, target) => {
     try {
       // Provider sign-in can redirect through an identity service. Only read the allowlisted usage page.
@@ -148,7 +167,7 @@ async function checkUsage(provider, state) {
   if (!state.active || state.reading || state.page.isDestroyed()) return
   const wc = state.page.webContents
   if (state.nextCheck > 0) {
-    if (--state.nextCheck === 0 && validProviderUrl(provider, wc.getURL())) wc.reload()
+    if (--state.nextCheck === 0) state.load(false).catch(() => {})
     return
   }
   const current = wc.getURL()
@@ -176,6 +195,8 @@ async function checkUsage(provider, state) {
       sendDashboard('provider-closed')
       showDashboard()
     }
+    // A hidden web app uses much memory and processor time. Close it until the next check.
+    wc.loadURL('about:blank').catch(() => {})
   } catch {
     /* A page may be navigating while the reader checks it. */
   } finally {

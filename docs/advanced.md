@@ -16,7 +16,9 @@ The Wi-Fi QR option in [the quick start](../README.md) works independently of iC
 
 LimitDeck opens with one plan. The cat sleeps above its meters. Hover over the cat or readings to wake it and see the other plans. Move away to fold them back up. On a touchscreen, tap the cat or plan to toggle and tap outside to close. Select a second plan to put it first. Your browser remembers this choice. In Automatic mode the first connection with readings appears first. If a pinned provider disappears, the widget switches to another available provider. A single plan expands to show its details.
 
-Pet the cat a few times to see it knead with hearts, wave a paw, hop, sneeze and drop into a play bow. Tap the ball of yarn or press **Y** to start a chase. When awake, the cat follows the mouse with its eyes. At rest it twitches an ear, flicks its tail, washes a paw, yawns and sometimes watches a butterfly. When the first plan has 15% or less left, the cat flattens its ears and sweats. The animations run in the browser and floating window. The iPhone Home Screen widget shows a still cat.
+Stroke the cat with the mouse for hearts, or tap the fish or press **T** to feed it. The row of hearts shows how loved the cat feels. It loses one heart every three hours. Point at a bar and the cat comments on it. Set a name in **Settings → Cat name**, and turn the speech bubbles off with **Settings → Cat talks**.
+
+Tap the cat a few times to see it knead with hearts, wave a paw, hop, sneeze and drop into a play bow. Tap the ball of yarn or press **Y** to start a chase. When awake, the cat follows the mouse with its eyes. At rest it twitches an ear, flicks its tail, washes a paw, yawns and sometimes watches a butterfly. When the first plan has 15% or less left, the cat flattens its ears and sweats. The animations run in the browser and floating window. The iPhone Home Screen widget shows a still cat.
 
 Press **C** or choose **full view** to open the full dashboard. **C** returns to the cat. In pet view use **↑** or **↓** to browse, **Enter** to select, and **Esc** to fold up. The numbers in parentheses show the time until each reset. Enable local reset times in settings if you prefer. The pet respects your device’s reduced motion setting.
 
@@ -50,7 +52,7 @@ If sign-in is unavailable, copy the limit labels and percentages from your regul
 
 Use the same computer, operating system account and terminal environment that runs your provider apps. The launchers check common installation paths. If a provider is missing, open the terminal where its CLI works and run LimitDeck there. On Windows, software installed only inside WSL is separate from the native Windows environment.
 
-The local dashboard checks on startup, when focus returns after five seconds, and every five minutes by default. Press **R** or choose **Check again** on the host to request a new scan. The host reads the active account of each supported CLI. A browser login alone is invisible to this app. It does not search cookies, keychains or credential files for provider tokens. A provider may report a connection without a tier or without usage. The app leaves unknown tiers unlabeled and missing readings unavailable.
+The local dashboard checks on startup, when focus returns after more than a minute, and every five minutes by default. Press **R** or choose **Check again** on the host to request a new scan. The host reads the active account of each supported CLI. A browser login alone is invisible to this app. It does not search browser cookies. For Gemini CLI, GitHub Copilot, Cursor and OpenCode it uses the sign-in that the tool already saved on this computer (for Copilot, through `gh auth token`). It sends each sign-in only to that tool’s own service and never to the dashboard page or a paired phone. A provider may report a connection without a tier or without usage. The app leaves unknown tiers unlabeled and missing readings unavailable.
 
 The host supplies plan names and readings to your paired devices. The preview uses sample plans and cannot scan your computer. Sign in directly through the provider's tools on the host. Never enter a provider key into the preview.
 
@@ -64,7 +66,9 @@ Install the [Codex CLI](https://developers.openai.com/codex/cli/), run `codex lo
 
 ### Claude through Claude Code
 
-Sign in with `claude auth login`. LimitDeck reads the subscription type from [Claude Code](https://code.claude.com/docs/en/cli-reference) using `claude auth status`. Pro, Max and other known tiers appear when reported. Select **Connections → Claude → Enable usage** once on the host. Alternatively, run this command in the LimitDeck folder.
+Choose **Connections → Claude → Sign in with browser**, or run `claude auth login`. On Windows and Mac, LimitDeck also finds the Claude Code copy that the Claude desktop app installs when you open its **Code** tab. LimitDeck reads the subscription type from [Claude Code](https://code.claude.com/docs/en/cli-reference) using `claude auth status`. Pro, Max and other known tiers appear when reported. It then runs `claude -p "/usage"` at most once every two minutes. Claude Code answers this command itself, without a model request, and no session file is kept.
+
+**Fallback for versions that do not print plan usage.** LimitDeck turns on a status line once, if you have no custom one, and respects its removal. You can also select **Enable usage** under **Connections → Claude → Command-line setup**, or run this command in the LimitDeck folder.
 
 ```sh
 node claude.mjs install
@@ -76,7 +80,7 @@ The installer adds a statusLine command to your user Claude settings. It leaves 
 
 ### OpenCode Go and Console
 
-Use `/connect` in [OpenCode](https://opencode.ai/docs/providers) to sign in to OpenCode. LimitDeck uses [`opencode auth list --format json`](https://opencode.ai/docs/cli/commands) to find linked providers. It shows integration names only. A linked AI provider can be a pay-as-you-go connection with no subscription quota.
+Use `/connect` in [OpenCode](https://opencode.ai/docs/providers) to sign in to OpenCode. LimitDeck reads the names of linked providers from OpenCode’s sign-in file, `~/.local/share/opencode/auth.json`, and uses only a saved OpenCode key, only with opencode.ai. For versions with a JSON command it also uses `opencode auth list --format json`. It shows integration names only. A linked AI provider can be a pay-as-you-go connection with no subscription quota.
 
 With a compatible OpenCode CLI, LimitDeck asks the local service for [workspace limits](https://github.com/anomalyco/opencode/blob/dev/packages/protocol/src/groups/usage.ts) through `opencode api GET /api/experimental/usage/limits`. This can start the OpenCode background service. The endpoint is experimental. It supplies Go allowance windows and may also supply a monthly Console budget. Budget shows the lowest percentage remaining across all-service budgets, including shared ones. Model-specific budgets are excluded. A Zen connection alone provides no verified Go allowance or prepaid balance.
 

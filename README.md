@@ -1,10 +1,10 @@
 # LimitDeck
 
-A little black-and-white cat that keeps your AI usage limits in sight. Hover over the cat to unfold all your plans. Pick a plan to pin it, or tap the yarn for a break.
+A little black-and-white cat that keeps your AI usage limits in sight. Hover over the cat to unfold all your plans. Pick a plan to pin it. Then stroke the cat, give it a fish or tap the yarn for a break.
 
-![Animated preview of the LimitDeck pet and usage meters with sample data](docs/LimitDeck-cat.gif)
+<img alt="The LimitDeck cat wakes up, unfolds three plans, gets stroked, comments on a usage bar, eats a fish and chases yarn. Sample data." width="500" src="docs/LimitDeck-cat.gif">
 
-[Downloads](https://github.com/gamingbuddy69/LimitDeck/releases) · [Provider setup](docs/advanced.md#connect-each-provider-on-your-host) · [iOS source](ios) · [Privacy](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+[Downloads](https://github.com/gamingbuddy69/LimitDeck/releases) · [Meet the cat](#meet-the-cat) · [Provider setup](docs/advanced.md#connect-each-provider-on-your-host) · [iOS source](ios) · [Privacy](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
 ## Get started
 
@@ -18,13 +18,13 @@ These are experimental builds. Windows downloads are unsigned and the Mac build 
 
 ## Connect your plans
 
-Choose **Full view → Connections → Connect all**. LimitDeck finds every supported AI tool that is signed in on the computer and connects it, with no other steps. On first start it also turns on the Claude Code status line, if you have no custom one; removing it later is respected. Tools that are not on the computer stay hidden. For browser-based accounts, choose **Connect** for each provider, sign in inside the separate window and open the matching usage page. LimitDeck checks recognized pages again roughly every five minutes.
+Choose **Full view → Connections → Connect all**. LimitDeck finds every supported AI tool that is signed in on the computer and connects it, with no other steps. Tools that are not on the computer stay hidden. If Claude or ChatGPT is not signed in yet, choose **Connect → Sign in with browser** and approve the sign-in in your normal browser. If the tool has no command-line copy on this computer, choose the website button instead, sign in inside the separate window and open the matching usage page. LimitDeck checks recognized pages again roughly every five minutes.
 
 | Provider | Usage page | What you can see |
 | --- | --- | --- |
 | ChatGPT via Codex | [Codex usage](https://chatgpt.com/codex/settings/usage) | Codex five-hour and weekly allowances when available. Ordinary ChatGPT messages and API billing are separate. |
-| Claude | [Settings → Usage](https://claude.ai/settings/usage) | Current session and weekly limits. Claude Code users can enable the optional status line. |
-| OpenCode | [Console](https://opencode.ai/console) → Go subscription | Go five-hour, weekly and monthly windows. Compatible CLI versions can also report Console budgets. |
+| Claude | [Settings → Usage](https://claude.ai/settings/usage) | Current session and weekly limits. Works with the Claude desktop app (open its **Code** tab once) or Claude Code. If your version does not report usage, LimitDeck turns on the Claude Code status line once, unless you have a custom one. |
+| OpenCode | [Console](https://opencode.ai/console) → Go subscription | Go five-hour, weekly and monthly windows. A Go key saved with `/connect` in OpenCode is found automatically. |
 | Gemini CLI | Sign in with **Login with Google** in `gemini` | Daily Pro and Flash quotas for Gemini Code Assist sign-ins. LimitDeck does not renew the sign-in; run `gemini` when it asks. API-key and Vertex sign-ins have no quota. |
 | GitHub Copilot | `gh auth login` (GitHub CLI) | Monthly premium requests, and chat if your plan limits it. |
 | Cursor | Sign in to the Cursor app | Monthly plan usage. |
@@ -41,6 +41,48 @@ Existing browser sessions stay in your browser. A connected provider may omit a 
 <img alt="Paired iPhone dashboard" width="240" src="docs/phone.png">
 
 </details>
+
+## Meet the cat
+
+<table>
+<tr>
+<td width="50%" valign="top"><img alt="The cat purrs and hearts float up while the pointer strokes it" width="400" src="docs/cat/stroke.gif"><br><b>Stroke it.</b> Move the mouse over the cat. It purrs and hearts float up.</td>
+<td width="50%" valign="top"><img alt="A pixel fish goes to the cat, and the cat eats it" width="400" src="docs/cat/feed.gif"><br><b>Feed it.</b> Tap the fish or press <b>T</b>.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img alt="The cat runs after a ball of yarn" width="400" src="docs/cat/yarn.gif"><br><b>Play.</b> Tap the yarn or press <b>Y</b> to start a chase.</td>
+<td width="50%" valign="top"><img alt="The cat comments on two usage bars in a speech bubble" width="400" src="docs/cat/talk.gif"><br><b>Ask it.</b> Point at a bar. A paw marks the level and the cat tells you how much is left.</td>
+</tr>
+</table>
+
+The row of hearts shows how loved your cat feels. Hearts fade slowly, so come back to play.
+
+Tap the cat for a trick. At rest it does some on its own, and it looks worried when your first plan has 15% or less left.
+
+<table>
+<tr>
+<td align="center"><img alt="The cat waves a paw and says mew" width="210" src="docs/cat/wave.gif"><br>Wave</td>
+<td align="center"><img alt="The cat sneezes" width="210" src="docs/cat/sneeze.gif"><br>Sneeze</td>
+<td align="center"><img alt="The cat drops into a play bow" width="210" src="docs/cat/bow.gif"><br>Play bow</td>
+</tr>
+<tr>
+<td align="center"><img alt="The cat yawns" width="210" src="docs/cat/yawn.gif"><br>Yawn</td>
+<td align="center"><img alt="The cat watches a butterfly" width="210" src="docs/cat/flutter.gif"><br>Butterfly</td>
+<td align="center"><img alt="The cat flattens its ears and sweats" width="210" src="docs/cat/worry.gif"><br>Low on usage</td>
+</tr>
+</table>
+
+Press **C** for the full view. The cat naps on its edge while you read.
+
+<img alt="Full view with all plans, the sessions tab and the small cat on the bottom edge" width="600" src="docs/cat/full.gif">
+
+| Key | Action | Key | Action |
+| :---: | --- | :---: | --- |
+| **C** | Pet view or full view | **R** | Check usage again |
+| **T** | Give a fish | **S** | Settings |
+| **Y** | Throw the yarn | **Esc** | Fold up |
+
+In **Settings** you can give your cat a name and turn off **Cat talks** for a quiet cat. If your device asks for reduced motion, the cat stays still.
 
 ## Add an iPhone Home Screen widget
 
