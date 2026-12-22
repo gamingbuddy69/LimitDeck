@@ -369,11 +369,7 @@ async function start() {
     dashboard = null
   })
   dashboard.once('ready-to-show', () => dashboard?.show())
-  await dashboard.loadURL(`${ORIGIN}/`)
-  tray = new Tray(makeTrayIcon())
-  tray.setToolTip('LimitDeck')
-  tray.on('click', showDashboard)
-  updateTrayMenu()
+  // The page sends its first size while it loads, so listen before that.
   ipcMain.on('deck-message', (_event, message) => {
     if (!dashboard || _event.sender !== dashboard.webContents) return
     if (
@@ -405,6 +401,11 @@ async function start() {
       true,
     )
   })
+  await dashboard.loadURL(`${ORIGIN}/`)
+  tray = new Tray(makeTrayIcon())
+  tray.setToolTip('LimitDeck')
+  tray.on('click', showDashboard)
+  updateTrayMenu()
 }
 
 app.on('before-quit', () => {

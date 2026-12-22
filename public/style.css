@@ -2154,6 +2154,23 @@ main.full {
 .floating .hearts {
   display: none;
 }
+/* The float button is only in the browser. Make room for it so the row stays inside the card. */
+@media (min-width: 521px) {
+  .petControls:has([data-action='float']) {
+    gap: 1.3ch;
+  }
+  .petControls:has([data-action='float']) .hearts {
+    gap: 1px;
+  }
+}
+@media (max-width: 520px) {
+  .petControls:has([data-action='float']) .hearts {
+    display: none;
+  }
+  .petControls:has([data-action='float']) button:first-child {
+    margin-right: auto;
+  }
+}
 
 /* A small paw holds the end of the bar you point at */
 .fill {

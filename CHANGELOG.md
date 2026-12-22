@@ -15,6 +15,9 @@
 - Google, Apple and Microsoft buttons in the Windows sign-in window can open their own window.
 - Added Gemini CLI, GitHub Copilot, Cursor and DeepSeek API. **Connect all** finds and connects every signed-in AI tool; tools that are not installed stay hidden.
 - Start on Windows.cmd now opens the tray widget instead of the browser.
+- A damaged `manual.json` no longer stops LimitDeck from starting, and readings are now saved in one step.
+- The controls under the cat stay inside the card in the browser version.
+- The Windows app no longer misses the first window size from the page.
 - Fixed the macOS build: `lipo -verify_arch` now gets the helper path before the architecture list.
 - Added a **Cat name** setting. The cat accepts any name up to 32 characters, emoji included.
 - Added five cat animations: sneeze and play bow join the tap tricks; the cat yawns and watches a butterfly at rest; it looks worried when the first plan has 15% or less left.

@@ -46,10 +46,20 @@ if (!preview) {
     if (!/^[0-9a-f]{64}$/.test(token)) throw Error('Invalid pairing key')
   }
   try {
-    manual = JSON.parse(await readFile(path, 'utf8'))
+    const saved = JSON.parse(await readFile(path, 'utf8'))
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) manual = saved
   } catch (e) {
-    if (e.code !== 'ENOENT') throw e
+    // A damaged file must not stop the app. The next save replaces it.
+    if (e instanceof SyntaxError) console.warn('Saved readings could not be read. Starting without them.')
+    else if (e.code !== 'ENOENT') throw e
   }
+}
+// Replace the file in one step, one save at a time, so a crash or two saves together cannot damage it.
+let saving = Promise.resolve()
+function saveManual() {
+  const write = saving.then(() => store(path, manual))
+  saving = write.catch(() => {})
+  return write
 }
 const wifi = !preview ? await wifiPairing(dir) : null
 const phone = desktop && !windowsHost ? await phoneSync(homedir(), dir) : null
@@ -194,7 +204,7 @@ const server = createServer(async (req, res) => {
           // A new sign-in replaces an older manual or pasted reading.
           if (ok && data[provider].windows && manual[provider]) {
             delete manual[provider]
-            await writeFile(path, JSON.stringify(manual), { mode: 0o600 })
+            await saveManual()
           }
         })
         return respond(started ? 200 : 404, {})
@@ -230,7 +240,7 @@ const server = createServer(async (req, res) => {
         manual[id] = { windows, source, plan, updated: Date.now() }
       } else if (windows) manual[id] = { windows, count, source: 'Manual', updated: Date.now() }
       else delete manual[id]
-      await writeFile(path, JSON.stringify(manual), { mode: 0o600 })
+      await saveManual()
       if (phone?.info().enabled) await phone.update(await readings())
       else if (wifi.info().enabled) await readings()
       return respond(200, { ok: true })

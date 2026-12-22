@@ -1,13 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { windowsTool, claudeUsageText, savedConnections, openCodeUsage, startTool, stopTool } from './discovery.mjs'
 
 async function folder(t) {
   const dir = await mkdtemp(join(tmpdir(), 'limitdeck-discovery-'))
-  t.after(() => rm(dir, { recursive: true, force: true }))
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }))
   const tool = async (path) => {
     const file = join(dir, path)
     await mkdir(join(file, '..'), { recursive: true })
@@ -132,39 +132,84 @@ test(
   },
 )
 
-test('the local server answers a widget before slow tools finish', async (t) => {
-  const { dir } = await folder(t)
+// Run a test against the real server, then stop it. Windows cannot delete the folder while the server uses it,
+// and t.after() hooks run in the order they were added, so the server must stop before the test ends.
+async function withServer(dir, check) {
   const { spawn } = await import('node:child_process')
   const server = spawn(process.execPath, ['server.mjs'], {
     env: { ...process.env, HOME: dir, USERPROFILE: dir, APPDATA: dir, LOCALAPPDATA: dir },
     stdio: 'ignore',
   })
   const stopped = new Promise((resolve) => server.once('exit', resolve))
-  t.after(async () => {
+  try {
+    await check(server)
+  } finally {
     server.kill()
     await stopped
+  }
+}
+
+test('the local server answers a widget before slow tools finish', async (t) => {
+  const { dir } = await folder(t)
+  await withServer(dir, async () => {
+    const get = () =>
+      fetch('http://127.0.0.1:4731/usage', { headers: { 'X-LimitDeck-Partial': '1' } }).then((r) => r.json())
+    let result
+    for (let i = 0; i < 60 && !result; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      result = await get().catch(() => null)
+    }
+    assert.ok(Array.isArray(result.checking))
+    assert.equal(result.signingIn, null)
+    for (let i = 0; i < 100 && result.checking.length; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      result = await get()
+    }
+    assert.deepEqual(result.checking, [])
+    assert.deepEqual(Object.keys(result.data).sort(), [
+      'claude',
+      'codex',
+      'copilot',
+      'cursor',
+      'deepseek',
+      'gemini',
+      'go',
+    ])
   })
-  const get = () =>
-    fetch('http://127.0.0.1:4731/usage', { headers: { 'X-LimitDeck-Partial': '1' } }).then((r) => r.json())
-  let result
-  for (let i = 0; i < 60 && !result; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    result = await get().catch(() => null)
+})
+
+test('a damaged readings file does not stop the server, and the next save repairs it', async (t) => {
+  for (const damaged of ['{"claude":', 'null', '[]']) {
+    const { dir } = await folder(t)
+    const file = join(dir, '.limitdeck', 'manual.json')
+    await mkdir(join(dir, '.limitdeck'))
+    await writeFile(file, damaged)
+    await withServer(dir, async (server) => {
+      let page
+      for (let i = 0; i < 60 && !page && server.exitCode === null; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        page = await fetch('http://127.0.0.1:4731/').catch(() => null)
+      }
+      assert.equal(page?.status, 200, 'the server starts with ' + damaged)
+      const save = (id) =>
+        fetch('http://127.0.0.1:4731/manual', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: 'http://127.0.0.1:4731' },
+          body: JSON.stringify({ id, windows: [{ left: 50, reset: null }, null] }),
+        })
+      // Two sign-in windows can report at the same moment.
+      const saved = await Promise.all([save('claude'), save('codex')])
+      assert.deepEqual(
+        saved.map((r) => r.status),
+        [200, 200],
+      )
+      assert.deepEqual(Object.keys(JSON.parse(await readFile(file, 'utf8'))).sort(), ['claude', 'codex'])
+    })
   }
-  assert.ok(Array.isArray(result.checking))
-  assert.equal(result.signingIn, null)
-  for (let i = 0; i < 100 && result.checking.length; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    result = await get()
-  }
-  assert.deepEqual(result.checking, [])
-  assert.deepEqual(Object.keys(result.data).sort(), [
-    'claude',
-    'codex',
-    'copilot',
-    'cursor',
-    'deepseek',
-    'gemini',
-    'go',
-  ])
+})
+
+test('the Windows app listens for messages before it loads the page', async () => {
+  const main = await readFile(new URL('./windows/main.cjs', import.meta.url), 'utf8')
+  const listens = main.indexOf("ipcMain.on('deck-message'")
+  assert.ok(listens > 0 && listens < main.indexOf('await dashboard.loadURL('))
 })
